@@ -13,6 +13,8 @@ export interface PlanStep {
 export interface Plan {
   id: string;
   goal: string | null;
+  /** First local date the plan is active; null = immediately. */
+  starts_on: IsoDate | null;
   updated_at: string;
   steps: PlanStep[];
 }
@@ -48,6 +50,7 @@ export interface DayItem {
   done: boolean;
   note: string | null;
   done_at: string | null;
+  plan_starts_on: IsoDate | null;
 }
 
 export interface MarkDoneResult {
@@ -78,9 +81,15 @@ export interface StepSnapshot {
 export interface SetPlanResult {
   plan_id: string;
   goal: string | null;
+  starts_on: IsoDate | null;
   created: boolean;
   /** The plan that was overwritten, or null if the task had no plan. */
-  replaced: { plan_id: string; goal: string | null; steps: StepSnapshot[] } | null;
+  replaced: {
+    plan_id: string;
+    goal: string | null;
+    starts_on: IsoDate | null;
+    steps: StepSnapshot[];
+  } | null;
   steps: StepSnapshot[];
 }
 
@@ -102,6 +111,7 @@ export interface DayHistoryEntry {
 export interface TaskProgress {
   task: Pick<TaskWithPlan, 'id' | 'title' | 'duration_min' | 'schedule' | 'is_active'>;
   goal: string | null;
+  starts_on: IsoDate | null;
   plan: PlanProgress;
   current_step: PlanStep | null;
   today: IsoDate;

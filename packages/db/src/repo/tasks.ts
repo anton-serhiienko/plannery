@@ -6,11 +6,12 @@ import type { Plan, PlanStep, TaskWithPlan } from './types';
 
 const TASK_SELECT =
   'id, title, duration_min, schedule_days, is_active, created_at, updated_at, ' +
-  'plans(id, goal, updated_at, plan_steps(id, position, description, status, done_at))';
+  'plans(id, goal, starts_on, updated_at, plan_steps(id, position, description, status, done_at))';
 
 interface RawPlan {
   id: string;
   goal: string | null;
+  starts_on: string | null;
   updated_at: string;
   plan_steps: PlanStep[];
 }
@@ -32,6 +33,7 @@ function toTaskWithPlan(raw: RawTask): TaskWithPlan {
     ? {
         id: rawPlan.id,
         goal: rawPlan.goal,
+        starts_on: rawPlan.starts_on,
         updated_at: rawPlan.updated_at,
         steps: [...rawPlan.plan_steps].sort((a, b) => a.position - b.position),
       }

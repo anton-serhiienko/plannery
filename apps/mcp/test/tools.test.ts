@@ -61,7 +61,7 @@ describe('MCP tools', () => {
     }
   });
 
-  it('exposes the eight tools with annotations', async () => {
+  it('exposes the nine tools with annotations', async () => {
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
       'create_task',
@@ -70,6 +70,7 @@ describe('MCP tools', () => {
       'list_tasks',
       'mark_done',
       'set_plan',
+      'update_plan',
       'update_plan_steps',
       'update_task',
     ]);
@@ -77,6 +78,8 @@ describe('MCP tools', () => {
     expect(byName['set_plan']?.annotations?.destructiveHint).toBe(true);
     expect(byName['get_today']?.annotations?.readOnlyHint).toBe(true);
     expect(byName['set_plan']?.description).toMatch(/REPLACE/);
+    expect(byName['set_plan']?.inputSchema.properties).toHaveProperty('starts_on');
+    expect(byName['update_plan']?.annotations?.destructiveHint).toBe(false);
   });
 
   it('runs the "make a plan and do today\'s step" flow by title', async () => {
@@ -180,5 +183,35 @@ describe('MCP tools', () => {
     } finally {
       await deleteUser(admin, other.id);
     }
+  });
+
+  it('postpones a plan with starts_on and lists it as upcoming', async () => {
+    const created = await call('create_task', { title: 'Гитара' });
+    expect(created.isError).toBe(false);
+    const start = '2999-12-14';
+    const plan = await call('set_plan', { task: 'Гитара', steps: ['Аккорды'], starts_on: start });
+    expect(plan.json).toMatchObject({ created: true, starts_on: start });
+
+    const day = await call('get_today');
+    expect(day.json.tasks.map((t: { title: string }) => t.title)).not.toContain('Гитара');
+    expect(day.json.upcoming).toEqual([expect.objectContaining({ title: 'Гитара', plan_starts_on: start })]);
+
+    const early = await call('mark_done', { task: 'Гитара' });
+    expect(early.isError).toBe(true);
+    expect(early.text).toMatch(/plan starts on 2999-12-14/);
+
+    const moved = await call('update_plan', { task: 'Гитара', starts_on: null });
+    expect(moved.json).toEqual({
+      before: { goal: null, starts_on: start },
+      after: { goal: null, starts_on: null },
+    });
+    const now = await call('get_today');
+    expect(now.json.tasks).toContainEqual(expect.objectContaining({ title: 'Гитара', description: 'Аккорды' }));
+    expect(now.json.upcoming).toBeUndefined();
+  });
+
+  it('rejects a malformed start date', async () => {
+    const r = await call('update_plan', { task: 'Гитара', starts_on: '14.12.2026' });
+    expect(r.isError).toBe(true);
   });
 });

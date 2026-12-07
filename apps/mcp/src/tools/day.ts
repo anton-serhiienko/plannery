@@ -1,5 +1,5 @@
 import type { McpServer } from '@modelcontextprotocol/server';
-import { getDay, getProgress, getUserTimezone, markDone, noteSchema, todayIn } from '@plannery/db';
+import { getDay, getProgress, getUserTimezone, listTasks, markDone, noteSchema, todayIn } from '@plannery/db';
 import { z } from 'zod';
 import {
   jsonResult,
@@ -18,16 +18,25 @@ export function registerDayTools(server: McpServer, deps: ToolDeps): void {
       description:
         'Tasks scheduled for today (or for the given date) with the description of the day and whether ' +
         'each is done. The description is the current plan step; a missed day does not advance the plan. ' +
-        'Future dates are a preview of the current step.',
+        'Future dates are a preview of the current step. Tasks whose plan starts after the date are ' +
+        'listed separately under "upcoming".',
       inputSchema: z.object({ date: optionalDateSchema }),
       // Lazily creates day records, but has no visible side effects for the user.
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     ({ date }) =>
       safely(async () => {
-        const items = await getDay(deps.client, deps.userId, date);
+        const [items, tasks, timezone] = await Promise.all([
+          getDay(deps.client, deps.userId, date),
+          listTasks(deps.client, deps.userId),
+          getUserTimezone(deps.client, deps.userId),
+        ]);
+        const day = items[0]?.date ?? date ?? todayIn(timezone);
+        const upcoming = tasks
+          .filter((t) => t.plan?.starts_on && t.plan.starts_on > day)
+          .map((t) => ({ task_id: t.id, title: t.title, plan_starts_on: t.plan?.starts_on }));
         return jsonResult({
-          date: items[0]?.date ?? date ?? todayIn(await getUserTimezone(deps.client, deps.userId)),
+          date: day,
           tasks: items.map((i) => ({
             task_id: i.task_id,
             title: i.title,
@@ -37,6 +46,7 @@ export function registerDayTools(server: McpServer, deps: ToolDeps): void {
             done: i.done,
             note: i.note,
           })),
+          ...(upcoming.length > 0 ? { upcoming } : {}),
         });
       }),
   );
@@ -88,7 +98,8 @@ export function registerDayTools(server: McpServer, deps: ToolDeps): void {
       title: 'Get progress',
       description:
         'Progress of one task: steps done out of total, the current step, the streak of consecutive ' +
-        'scheduled days done, and the most recent days with their notes. Use it before adjusting a plan.',
+        'scheduled days done, the plan start date, and the most recent days with their notes. Use it ' +
+        'before adjusting a plan.',
       inputSchema: z.object({
         task: taskRefSchema,
         recent_limit: z.number().int().min(1).max(60).default(10).describe('How many recent days to return.'),

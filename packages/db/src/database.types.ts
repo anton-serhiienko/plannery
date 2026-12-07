@@ -53,14 +53,14 @@ isOneToOne: false
                   ]
                 },"plans": {
                   Row: {
-                    "created_at": string,"goal": string | null,"id": string,"task_id": string,"updated_at": string,"user_id": string
+                    "created_at": string,"goal": string | null,"id": string,"starts_on": string | null,"task_id": string,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"goal"?: string | null,"id"?: string,"task_id": string,"updated_at"?: string,"user_id"?: string
+                    "created_at"?: string,"goal"?: string | null,"id"?: string,"starts_on"?: string | null,"task_id": string,"updated_at"?: string,"user_id"?: string
                   }
                   Update: {
-                    "created_at"?: string,"goal"?: string | null,"id"?: string,"task_id"?: string,"updated_at"?: string,"user_id"?: string
+                    "created_at"?: string,"goal"?: string | null,"id"?: string,"starts_on"?: string | null,"task_id"?: string,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -110,7 +110,7 @@ isOneToOne: false
                            },
 "get_day":
 { Args: { "p_date"?: string,"p_user_id"?: string }; Returns: {
-              "date": string,"description": string,"done": boolean,"done_at": string,"duration_min": number,"entry_id": string,"is_scheduled": boolean,"note": string,"plan_step_id": string,"schedule_days": (number)[],"step_position": number,"steps_done": number,"steps_total": number,"task_id": string,"title": string
+              "date": string,"description": string,"done": boolean,"done_at": string,"duration_min": number,"entry_id": string,"is_scheduled": boolean,"note": string,"plan_starts_on": string,"plan_step_id": string,"schedule_days": (number)[],"step_position": number,"steps_done": number,"steps_total": number,"task_id": string,"title": string
             }[]
                            },
 "mark_done":
@@ -119,7 +119,7 @@ isOneToOne: false
             }[]
                            },
 "set_plan":
-{ Args: { "p_goal": string,"p_steps": (string)[],"p_task_id": string,"p_user_id"?: string }; Returns: Json
+{ Args: { "p_goal": string,"p_starts_on"?: string,"p_steps": (string)[],"p_task_id": string,"p_user_id"?: string }; Returns: Json
                            }
           }
           Enums: {

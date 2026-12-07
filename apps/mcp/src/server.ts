@@ -7,12 +7,15 @@ import { registerTaskTools } from './tools/tasks';
 export const SERVER_INSTRUCTIONS = `Plannery is the user's personal list of recurring daily tasks (e.g. "Испанский, 20 min").
 Each task can have a plan: an ordered list of steps. The description of a day is the first pending step.
 A step is completed only when the user marks the task done for a day (mark_done); a missed day does not
-advance the plan. Dates are local dates (YYYY-MM-DD) in the user's timezone.
+advance the plan, so steps are sequential sessions, not calendar days. A plan may have a start date
+(starts_on); before it the task is hidden from the day. Dates are local dates (YYYY-MM-DD) in the
+user's timezone.
 
 Typical flows:
 - "What do I have today?" -> get_today.
 - "Make a 2-week plan for Spanish and save it" -> list_tasks (find or create the task) -> draft the steps
-  with the user -> set_plan. A daily task needs one step per day.
+  with the user -> set_plan (with starts_on if the user wants to begin later). One step per session.
+- "Start the plan next Monday" / "postpone" -> update_plan(starts_on).
 - "Adjust the plan" -> get_progress and list_tasks(include_steps) -> update_plan_steps.
 Tasks can be referenced by id or exact title. set_plan over an existing plan and step deletions are
 destructive: confirm with the user first and report what was replaced.`;

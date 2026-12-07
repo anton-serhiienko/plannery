@@ -21,6 +21,10 @@ export const optionalDateSchema = z
   .optional()
   .describe("Local date YYYY-MM-DD in the user's timezone. Omit for today.");
 
+export const futureOrAnyDateSchema = z
+  .string()
+  .refine(isIsoDate, 'Expected a calendar date in YYYY-MM-DD format');
+
 export function jsonResult(data: unknown): CallToolResult {
   return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] };
 }

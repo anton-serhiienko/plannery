@@ -24,6 +24,7 @@ export function presentTask(task: TaskWithPlan, includeSteps: boolean) {
     schedule: task.schedule,
     is_active: task.is_active,
     goal: task.plan?.goal ?? null,
+    plan_starts_on: task.plan?.starts_on ?? null,
     has_plan: task.plan !== null,
     progress: task.progress,
     current_step: task.current_step

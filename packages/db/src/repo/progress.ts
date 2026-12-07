@@ -70,6 +70,7 @@ export async function getProgress(
       is_active: task.is_active,
     },
     goal: task.plan?.goal ?? null,
+    starts_on: task.plan?.starts_on ?? null,
     plan: task.progress,
     current_step: task.current_step,
     today,
