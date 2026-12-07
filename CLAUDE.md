@@ -132,7 +132,8 @@ git push origin main                                # Vercel деплоит ве
 - **`.github/workflows/ci.yml`:** typecheck, unit, `supabase start` (с временным ES256-ключом),
   `db lint`, интеграционные тесты db и MCP, сборка web. Новый тест должен проходить и в CI (Linux, без
   `supabase/.temp`). Перед push прогоняй `pnpm typecheck && pnpm test` локально.
-- **`.github/workflows/backup.yml`:** ежедневный зашифрованный дамп (`scripts/db-backup.mjs` + gpg) в
+- **`.github/workflows/backup.yml`** (расписание **выключено**, пока пользователь не задаст секреты; работает только
+  ручной запуск): ежедневный зашифрованный дамп (`scripts/db-backup.mjs` + gpg) в
   артефакт и пинг Supabase против паузы. Секреты `SUPABASE_DB_URL` и `BACKUP_PASSPHRASE` задаёт
   пользователь. **Репозиторий публичный:** незашифрованные дампы, токены и пароли не должны попадать
   ни в артефакты, ни в логи.

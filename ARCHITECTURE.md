@@ -289,7 +289,7 @@ sequenceDiagram
 | Supabase (`puiobwxhdgkvxxxfrmai`, eu-west-1, Free) | Миграции; Auth: ES256, OAuth Server + DCR, signup on, confirm email off, Site URL = PWA | `pnpm exec supabase db push --remote` **вручную**. GitHub-интеграция подключена, но не деплоит |
 | Cloudflare Workers (`plannery-mcp`, Free) | `https://plannery-mcp.plannery-mcp.workers.dev/mcp` | `pnpm --filter @plannery/mcp deploy` вручную |
 | Vercel (Hobby) | Root `apps/web`; env `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `ENABLE_EXPERIMENTAL_COREPACK=1` | автоматически при push в `main` |
-| GitHub (`anton-serhiienko/plannery`, публичный) | ветка `main`; Actions: `ci.yml` (проверки), `backup.yml` (ежедневный зашифрованный дамп + пинг против паузы) | секреты `SUPABASE_DB_URL`, `BACKUP_PASSPHRASE` |
+| GitHub (`anton-serhiienko/plannery`, публичный) | ветка `main`; Actions: `ci.yml` (проверки), `backup.yml` (зашифрованный дамп + пинг против паузы; расписание пока выключено) | секреты `SUPABASE_DB_URL`, `BACKUP_PASSPHRASE` |
 | Claude | custom connector, OAuth (DCR), приложение «Claude» одобрено | переподключение в Customize → Connectors |
 
 **Порядок выката изменений схемы:** миграция в облако (`db push --remote`), затем Worker
@@ -297,8 +297,8 @@ sequenceDiagram
 совместимы с уже работающими версиями Worker'а и веба.
 
 Ограничения бесплатных тарифов, о которых стоит помнить:
-- Supabase ставит проект на паузу после 7 дней без активности: ежедневный `backup.yml` обращается к проекту. Если всё же уснул: Dashboard → Resume.
-- На Free нет автоматических бэкапов: их делает `backup.yml` (зашифрованный артефакт, 30 дней) и `pnpm db:backup` локально.
+- Supabase ставит проект на паузу после 7 дней без активности. Ежедневный `backup.yml` будет обращаться к проекту, когда его расписание включат. Если проект всё же уснул: Dashboard → Resume.
+- На Free нет автоматических бэкапов: `pnpm db:backup` локально; `backup.yml` (зашифрованный артефакт, 30 дней) — после настройки секретов.
 - GitHub отключает расписание в публичном репозитории после 60 дней без коммитов.
 - Workers Free: 100k запросов в сутки.
 
