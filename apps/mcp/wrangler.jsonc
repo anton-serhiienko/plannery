@@ -1,0 +1,18 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "plannery-mcp",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  // agents/mcp/server uses AsyncLocalStorage.
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true,
+    // Invocation logs record the request URL, which contains the secret. Keep them off.
+    "logs": { "enabled": true, "invocation_logs": false }
+  },
+  // Non-secret config. Secrets (SUPABASE_SECRET_KEY, OWNER_USER_ID, MCP_PATH_SECRET) are set with
+  // `wrangler secret put` in production and read from .dev.vars locally.
+  "vars": {
+    "SUPABASE_URL": "http://127.0.0.1:54321"
+  }
+}

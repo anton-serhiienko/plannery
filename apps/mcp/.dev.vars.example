@@ -1,0 +1,5 @@
+# Copy to .dev.vars for `wrangler dev` (gitignored). Values for the local Supabase stack.
+SUPABASE_SECRET_KEY=sb_secret_xxx
+# Seed user from supabase/seed.sql
+OWNER_USER_ID=00000000-0000-4000-8000-000000000001
+MCP_PATH_SECRET=local-dev-secret-0123456789abcdef0123456789abcdef

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import { inject } from 'vitest';
+import './helpers-types';
 import { createServiceClient, type PlanneryClient } from '../../src/client';
 import type { Database } from '../../src/database.types';
 import { unwrap } from '../../src/errors';

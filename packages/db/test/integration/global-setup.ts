@@ -1,18 +1,7 @@
 import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import type { TestProject } from 'vitest/node';
-
-export interface SupabaseTestEnv {
-  url: string;
-  publishableKey: string;
-  secretKey: string;
-}
-
-declare module 'vitest' {
-  export interface ProvidedContext {
-    supabase: SupabaseTestEnv;
-  }
-}
+import './helpers-types';
 
 /**
  * Uses SUPABASE_URL / SUPABASE_PUBLISHABLE_KEY / SUPABASE_SECRET_KEY when set,

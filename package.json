@@ -3,14 +3,18 @@
   "private": true,
   "type": "module",
   "packageManager": "pnpm@12.26.0",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "db:start": "supabase start",
     "db:stop": "supabase stop",
     "db:reset": "supabase db reset",
     "db:types": "supabase gen types typescript --local --schema public > packages/db/src/database.types.ts",
     "typecheck": "pnpm -r typecheck",
-    "test": "pnpm -r test"
+    "test": "pnpm -r test",
+    "dev:mcp": "pnpm --filter @plannery/mcp dev",
+    "inspector": "npx -y @modelcontextprotocol/inspector"
   },
   "devDependencies": {
     "supabase": "^3.5.0",

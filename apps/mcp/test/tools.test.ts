@@ -1,0 +1,167 @@
+import { Client } from '@modelcontextprotocol/client';
+import { InMemoryTransport } from '@modelcontextprotocol/server';
+import { createBackdatedTask, createUser, deleteUser, serviceClient, type TestUser } from '@plannery/db/testing';
+import type { PlanneryClient } from '@plannery/db';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createPlanneryServer } from '../src/server';
+
+let admin: PlanneryClient;
+let user: TestUser;
+let client: Client;
+
+beforeAll(async () => {
+  admin = serviceClient();
+  user = await createUser(admin);
+  const server = createPlanneryServer({ client: admin, userId: user.id });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await server.connect(serverTransport);
+  client = new Client({ name: 'test', version: '0.0.0' });
+  await client.connect(clientTransport);
+});
+
+afterAll(async () => {
+  await client.close();
+  await deleteUser(admin, user.id);
+});
+
+interface ToolOutput {
+  isError: boolean;
+  text: string;
+  json: any; // eslint-disable-line @typescript-eslint/no-explicit-any -- test-only
+}
+
+async function call(name: string, args: Record<string, unknown> = {}): Promise<ToolOutput> {
+  const result = await client.callTool({ name, arguments: args });
+  const first = (result.content as { type: string; text?: string }[])[0];
+  const text = first?.text ?? '';
+  let json: unknown = null;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    // error results are plain text
+  }
+  return { isError: result.isError === true, text, json };
+}
+
+describe('MCP tools', () => {
+  it('exposes the eight tools with annotations', async () => {
+    const { tools } = await client.listTools();
+    expect(tools.map((t) => t.name).sort()).toEqual([
+      'create_task',
+      'get_progress',
+      'get_today',
+      'list_tasks',
+      'mark_done',
+      'set_plan',
+      'update_plan_steps',
+      'update_task',
+    ]);
+    const byName = Object.fromEntries(tools.map((t) => [t.name, t]));
+    expect(byName['set_plan']?.annotations?.destructiveHint).toBe(true);
+    expect(byName['get_today']?.annotations?.readOnlyHint).toBe(true);
+    expect(byName['set_plan']?.description).toMatch(/REPLACE/);
+  });
+
+  it('runs the "make a plan and do today\'s step" flow by title', async () => {
+    const created = await call('create_task', { title: 'Испанский', duration_min: 20 });
+    expect(created.isError).toBe(false);
+    expect(created.json.created).toMatchObject({ title: 'Испанский', schedule: 'daily', has_plan: false });
+
+    const plan = await call('set_plan', {
+      task: 'испанский', // case-insensitive title
+      goal: 'A1 за 2 недели',
+      steps: ['Артикли + 10 слов', 'ser/estar + повторить слова', 'Числа'],
+    });
+    expect(plan.json).toMatchObject({ created: true, steps_count: 3, replaced: null });
+
+    const today = await call('get_today');
+    expect(today.json.tasks).toEqual([
+      expect.objectContaining({ title: 'Испанский', description: 'Артикли + 10 слов', step: '1 of 3', done: false }),
+    ]);
+
+    const done = await call('mark_done', { task: 'Испанский', note: 'легко' });
+    expect(done.json).toMatchObject({
+      done: true,
+      completed_step: 1,
+      next_step: { position: 2, description: 'ser/estar + повторить слова' },
+    });
+
+    const progress = await call('get_progress', { task: 'Испанский' });
+    expect(progress.json).toMatchObject({
+      plan: { total: 3, done: 1 },
+      streak_days: 1,
+      current_step: { position: 2 },
+    });
+    expect(progress.json.recent[0]).toMatchObject({ description: 'Артикли + 10 слов', note: 'легко' });
+  });
+
+  it('reports what set_plan replaced', async () => {
+    const r = await call('set_plan', { task: 'Испанский', steps: ['Новый шаг'] });
+    expect(r.json.created).toBe(false);
+    expect(r.json.replaced.steps).toEqual([
+      { position: 1, status: 'done', description: 'Артикли + 10 слов' },
+      { position: 2, status: 'pending', description: 'ser/estar + повторить слова' },
+      { position: 3, status: 'pending', description: 'Числа' },
+    ]);
+  });
+
+  it('edits steps and lists them with ids', async () => {
+    const r = await call('update_plan_steps', {
+      task: 'Испанский',
+      ops: [
+        { op: 'insert', description: 'Шаг 2' },
+        { op: 'insert', position: 1, description: 'Разминка' },
+        { op: 'delete', position: 3 },
+      ],
+    });
+    expect(r.isError).toBe(false);
+    expect(r.json.deleted).toEqual([{ position: 3, description: 'Шаг 2' }]);
+    expect(r.json.steps.map((s: { description: string }) => s.description)).toEqual(['Разминка', 'Новый шаг']);
+
+    const list = await call('list_tasks', { include_steps: true });
+    expect(list.json.tasks[0].steps).toHaveLength(2);
+    expect(list.json.tasks[0].steps[0]).toEqual(expect.objectContaining({ id: expect.any(String), position: 1 }));
+  });
+
+  it('updates and deactivates a task, returning before/after', async () => {
+    const r = await call('update_task', { task: 'Испанский', duration_min: 30, schedule: [1, 3, 5] });
+    expect(r.json.before.duration_min).toBe(20);
+    expect(r.json.after).toMatchObject({ duration_min: 30, schedule: [1, 3, 5] });
+
+    await call('update_task', { task: 'Испанский', is_active: false });
+    expect((await call('list_tasks')).json.tasks).toEqual([]);
+    expect((await call('list_tasks', { include_inactive: true })).json.tasks).toHaveLength(1);
+  });
+
+  it('returns readable tool errors instead of failing the call', async () => {
+    const missing = await call('mark_done', { task: 'Нет такой задачи' });
+    expect(missing.isError).toBe(true);
+    expect(missing.text).toMatch(/not_found: No task titled "Нет такой задачи"\. Existing tasks: "Испанский" \(inactive\)/);
+
+    const future = await call('mark_done', { task: 'Испанский', date: '2999-01-01' });
+    expect(future.isError).toBe(true);
+    expect(future.text).toMatch(/invalid_input: Cannot change a future date/);
+
+    const badDate = await call('get_today', { date: '07.12.2026' });
+    expect(badDate.isError).toBe(true);
+
+    const noPlan = await createBackdatedTask(admin, user.id, { title: 'Бег' });
+    const ops = await call('update_plan_steps', { task: noPlan, ops: [{ op: 'insert', description: 'x' }] });
+    expect(ops.isError).toBe(true);
+    expect(ops.text).toMatch(/set_plan/);
+  });
+
+  it('never sees another user\'s tasks', async () => {
+    const other = await createUser(admin);
+    try {
+      const foreign = await createBackdatedTask(admin, other.id, { title: 'Чужая задача' });
+      const r = await call('mark_done', { task: foreign });
+      expect(r.isError).toBe(true);
+      expect(r.text).toMatch(/not_found/);
+      const list = await call('list_tasks', { include_inactive: true });
+      expect(list.json.tasks.map((t: { title: string }) => t.title)).not.toContain('Чужая задача');
+    } finally {
+      await deleteUser(admin, other.id);
+    }
+  });
+});
