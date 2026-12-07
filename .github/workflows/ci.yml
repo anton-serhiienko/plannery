@@ -41,10 +41,9 @@ jobs:
 
       - name: Start local Supabase
         run: |
-          # The local stack signs tokens with an ES256 key (gitignored); create a throwaway one.
-          pnpm exec supabase gen signing-key --algorithm ES256 \
-            | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const k=JSON.parse(s);process.stdout.write(JSON.stringify(Array.isArray(k)?k:[k]))})" \
-            > supabase/signing_keys.json
+          # The local stack signs tokens with an ES256 key (gitignored). With signing_keys_path set
+          # in config.jsonc, the CLI writes a throwaway key straight into that file (as a JWK array).
+          pnpm exec supabase gen signing-key --algorithm ES256 --yes
           pnpm exec supabase start -x realtime,storage-api,imgproxy,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
 
       - name: Lint database schema

@@ -40,7 +40,7 @@ pnpm inspector                                     # MCP Inspector в брауз
 В Inspector: Transport **Streamable HTTP**, URL `http://localhost:8787/mcp`, затем **Open Auth Settings →
 Quick OAuth Flow**: вход `dev@plannery.local` / `plannery-dev-123` и «Одобрить и разрешить».
 Локальный Supabase подписывает токены ES256-ключом из `supabase/signing_keys.json`
-(создать: `pnpm exec supabase gen signing-key --algorithm ES256`, обернуть объект в массив `[...]`).
+(создать: `pnpm exec supabase gen signing-key --algorithm ES256`: CLI сам запишет ключ в этот файл по `signing_keys_path`).
 
 Инструменты: `list_tasks`, `create_task`, `update_task`, `get_today`, `set_plan`, `update_plan`,
 `update_plan_steps`, `mark_done`, `get_progress`. Задачу можно указать по id или точному названию.
