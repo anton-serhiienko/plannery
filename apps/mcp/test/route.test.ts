@@ -27,19 +27,31 @@ describe('authorizeSecretPath', () => {
 });
 
 describe('parseConfig', () => {
-  const valid = {
-    SUPABASE_URL: 'http://127.0.0.1:54321',
+  const oauthOnly = {
+    SUPABASE_URL: 'http://127.0.0.1:54321/',
+    SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_0123456789abcdef',
+  };
+  const legacy = {
+    MCP_PATH_SECRET: SECRET,
     SUPABASE_SECRET_KEY: 'sb_secret_0123456789abcdef',
     OWNER_USER_ID: '00000000-0000-4000-8000-000000000001',
-    MCP_PATH_SECRET: SECRET,
   };
 
-  it('accepts a complete config', () => {
-    expect(parseConfig(valid).OWNER_USER_ID).toBe(valid.OWNER_USER_ID);
+  it('accepts an OAuth-only config and trims the URL', () => {
+    expect(parseConfig(oauthOnly)).toEqual({
+      supabaseUrl: 'http://127.0.0.1:54321',
+      publishableKey: oauthOnly.SUPABASE_PUBLISHABLE_KEY,
+      legacy: null,
+    });
+  });
+
+  it('enables the legacy secret path only when all three legacy vars are set', () => {
+    expect(parseConfig({ ...oauthOnly, ...legacy }).legacy?.ownerUserId).toBe(legacy.OWNER_USER_ID);
+    expect(() => parseConfig({ ...oauthOnly, MCP_PATH_SECRET: SECRET })).toThrow(/set together/);
   });
 
   it('names invalid variables without echoing their values', () => {
-    const run = () => parseConfig({ ...valid, MCP_PATH_SECRET: 'short-secret-value' });
+    const run = () => parseConfig({ ...oauthOnly, ...legacy, MCP_PATH_SECRET: 'short-secret-value' });
     expect(run).toThrow(/MCP_PATH_SECRET/);
     expect(run).not.toThrow(/short-secret-value/);
   });

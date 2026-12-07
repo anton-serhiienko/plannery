@@ -4,11 +4,12 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
 const ITEMS = [
-  { href: '/', label: 'Сегодня', match: (p: string) => p === '/' },
-  { href: '/tasks', label: 'Задачи', match: (p: string) => p.startsWith('/tasks') },
+  { href: '/', label: 'Сегодня', match: (p: string) => p === '/', adminOnly: false },
+  { href: '/tasks', label: 'Задачи', match: (p: string) => p.startsWith('/tasks'), adminOnly: false },
+  { href: '/admin', label: 'Админ', match: (p: string) => p.startsWith('/admin'), adminOnly: true },
 ] as const;
 
-export function BottomNav() {
+export function BottomNav({ isAdmin }: { isAdmin: boolean }) {
   const pathname = usePathname();
   return (
     <nav
@@ -16,7 +17,7 @@ export function BottomNav() {
       className="pb-safe fixed inset-x-0 bottom-0 z-10 border-t border-line bg-bg/95 backdrop-blur"
     >
       <ul className="mx-auto flex max-w-xl">
-        {ITEMS.map((item) => {
+        {ITEMS.filter((item) => isAdmin || !item.adminOnly).map((item) => {
           const active = item.match(pathname);
           return (
             <li key={item.href} className="flex-1">

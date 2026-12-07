@@ -3,7 +3,7 @@
 Ежедневные повторяющиеся задачи, у которых описание дня берётся из плана.
 Планы создаются и правятся из чатов Claude через MCP-сервер.
 
-> README дополняется по мере этапов. Готово: этап 1 (база данных), этап 2 (MCP-сервер локально), этап 3 (деплой MCP + подключение к Claude), этап 4 (PWA-клиент).
+> README дополняется по мере этапов. Готово: этап 1 (база данных), этап 2 (MCP-сервер локально), этап 3 (деплой MCP + подключение к Claude), этап 4 (PWA-клиент), этап 5 (OAuth, админ и одобрения).
 
 ## Требования
 - Node.js ≥ 22, pnpm (через corepack)
@@ -27,14 +27,17 @@ pnpm exec supabase db lint
 
 ## MCP-сервер локально (этап 2)
 ```bash
-cp apps/mcp/.dev.vars.example apps/mcp/.dev.vars   # вставь SECRET_KEY из `pnpm exec supabase status`
-pnpm dev:mcp                                       # wrangler dev на http://127.0.0.1:8787
+cp apps/mcp/.dev.vars.example apps/mcp/.dev.vars   # вставь PUBLISHABLE_KEY из `pnpm exec supabase status`
+pnpm dev:mcp                                       # wrangler dev на http://localhost:8787
+pnpm dev:web                                       # страница входа и согласия на http://localhost:3000
 pnpm inspector                                     # MCP Inspector в браузере
 ```
-В Inspector: Transport **Streamable HTTP**, URL `http://127.0.0.1:8787/mcp/<MCP_PATH_SECRET>`.
-Любой другой путь отвечает 404.
+В Inspector: Transport **Streamable HTTP**, URL `http://localhost:8787/mcp`, затем **Open Auth Settings →
+Quick OAuth Flow**: вход `dev@plannery.local` / `plannery-dev-123` и «Одобрить и разрешить».
+Локальный Supabase подписывает токены ES256-ключом из `supabase/signing_keys.json`
+(создать: `pnpm exec supabase gen signing-key --algorithm ES256`, обернуть объект в массив `[...]`).
 
-Инструменты: `list_tasks`, `create_task`, `update_task`, `get_today`, `set_plan`,
+Инструменты: `list_tasks`, `create_task`, `update_task`, `get_today`, `set_plan`, `update_plan`,
 `update_plan_steps`, `mark_done`, `get_progress`. Задачу можно указать по id или точному названию.
 
 ## PWA-клиент локально (этап 4)
@@ -57,28 +60,45 @@ pnpm exec supabase db push --remote          # миграции; seed в обл�
 Публичная регистрация выключена.
 
 ### MCP-сервер (Cloudflare Workers, бесплатный тариф)
-`SUPABASE_URL` лежит в `apps/mcp/wrangler.jsonc` (не секрет). Секреты задаются один раз:
+`SUPABASE_URL` и `SUPABASE_PUBLISHABLE_KEY` лежат в `apps/mcp/wrangler.jsonc` (оба публичные).
 ```bash
 cd apps/mcp
 pnpm exec wrangler login
-pnpm exec wrangler secret put SUPABASE_SECRET_KEY   # Supabase → Project Settings → API Keys → secret (sb_secret_…)
-pnpm exec wrangler secret put OWNER_USER_ID         # id твоего пользователя из auth.users
-pnpm exec wrangler secret put MCP_PATH_SECRET       # openssl rand -hex 32
 pnpm exec wrangler deploy
 ```
-URL коннектора: `https://<worker>.<subdomain>.workers.dev/mcp/<MCP_PATH_SECRET>`.
+URL коннектора: `https://<worker>.<subdomain>.workers.dev/mcp`. Без токена сервер отвечает 401 и
+указывает клиенту, где войти (`/.well-known/oauth-protected-resource/mcp` → Supabase Auth).
 
-**Ротация секрета** (если URL утёк): `wrangler secret put MCP_PATH_SECRET` с новым значением,
-затем удалить коннектор в Claude и добавить заново с новым URL. Старый URL сразу начинает отвечать 404.
+**Переходный режим (старый секретный URL).** Пока заданы секреты `MCP_PATH_SECRET`,
+`SUPABASE_SECRET_KEY` и `OWNER_USER_ID`, продолжает работать `/mcp/<secret>`. Чтобы выключить:
+```bash
+pnpm exec wrangler secret delete MCP_PATH_SECRET
+pnpm exec wrangler secret delete SUPABASE_SECRET_KEY
+pnpm exec wrangler secret delete OWNER_USER_ID
+```
 
-### Риски секрета в URL (MVP)
-- URL — это пароль. Кто его знает, получает полный доступ к задачам и планам на чтение и запись.
-- Он хранится в настройках коннектора Claude и может попасть в скриншоты, историю браузера, логи прокси.
-  Логи вызовов Workers (invocation logs) с URL выключены в `wrangler.jsonc`.
-- Worker работает с secret-ключом Supabase, который обходит RLS. Все запросы фильтруются по `OWNER_USER_ID`.
-- Prompt injection: модель может сама вызвать инструмент. У `set_plan` и `update_plan_steps` стоит
-  `destructiveHint`, не давай им «Allow always». Удаления задач через MCP нет.
-- Безопаснее будет OAuth (этап 5).
+### Авторизация MCP: OAuth 2.1 через Supabase Auth
+Как это работает:
+1. Claude обращается к `/mcp`, получает 401 и адрес метаданных.
+2. Claude регистрируется как приложение (динамическая регистрация, DCR) и отправляет тебя на вход.
+3. Ты входишь в Plannery и видишь страницу согласия `/oauth/consent`: название приложения и домен возврата.
+4. После «Разрешить» Claude получает токен (ES256 JWT, 1 час + refresh). Worker проверяет его по JWKS
+   и ходит в базу **от твоего имени с publishable-ключом**, поэтому работает RLS. Secret-ключ серверу не нужен.
+
+**Одобрение админом.** Админ — один пользователь (`profiles.is_admin`), через API его не назначить.
+- Новые пользователи могут зарегистрироваться (`/signup`), но до одобрения видят только «ожидает одобрения».
+- Новые приложения (DCR) не получают данных, пока админ их не одобрит. Проверка стоит в RLS по клейму
+  `client_id` токена, поэтому работает даже для уже выданных токенов: блокировка в админке срабатывает сразу.
+- Админ одобряет пользователей и приложения на экране «Админ». Новое приложение можно одобрить прямо
+  на странице согласия («Одобрить и разрешить»).
+
+Настройки Supabase (дашборд):
+- **Authentication → JWT Keys:** асимметричный ключ (ECC P-256) должен быть текущим.
+- **Authentication → OAuth Server:** включить, Authorization Path `/oauth/consent`, разрешить dynamic client registration.
+- **Authentication → URL Configuration:** Site URL = адрес PWA на Vercel.
+- **Authentication → Sign In / Providers → Email:** регистрация включена. Подтверждение email выключено:
+  встроенная почта Supabase отправляет письма только участникам организации, а доступ всё равно
+  открывает только админ. Для подтверждения email подключи свой SMTP (например, Resend, бесплатный тариф).
 
 ### PWA (Vercel, Hobby)
 1. vercel.com → **Add New → Project** → импортируй репозиторий из GitHub.
@@ -94,14 +114,26 @@ Android Chrome: меню → «Установить приложение».
 
 ## Подключение к Claude
 1. claude.ai → **Customize → Connectors** → **+ Add** → **Add custom connector**.
-2. Name: `Plannery`, URL: полный URL коннектора с секретом.
-3. Sign-in method: **No sign-in** → **Add**.
+2. Name: `Plannery`, URL: `https://<worker>.<subdomain>.workers.dev/mcp` (без секрета).
+3. Sign-in method: **OAuth** (Claude определит сам) → **Add** → **Connect**.
+4. Откроется вход в Plannery и страница согласия. Проверь, что домен возврата `claude.ai`, и нажми
+   «Одобрить и разрешить» (первый раз) или «Разрешить».
 4. В карточке коннектора, Tool permissions: чтение (`list_tasks`, `get_today`, `get_progress`)
    можно разрешить всегда, запись — оставить с подтверждением.
 5. В чате: **+** внизу слева → **Connectors** → включить Plannery.
 
 Коннектор, добавленный на claude.ai, работает и в Claude Desktop, и в мобильных приложениях.
 На тарифе Free доступен один custom connector.
+
+## Подключение к ChatGPT (Developer mode)
+Не проверялось: у автора только Claude. По документации OpenAI:
+1. ChatGPT → Settings → Apps → Advanced settings → включить **Developer mode**.
+2. Создать приложение (connector) с URL `https://<worker>.<subdomain>.workers.dev/mcp`, авторизация **OAuth**.
+3. ChatGPT зарегистрируется через DCR; админ одобряет его на странице согласия или в «Админ».
+
+Доступность по тарифам в документации противоречива: страница для разработчиков упоминает Plus и Pro,
+справочный центр — только Business и Enterprise/Edu. Проверь в настройках своего аккаунта.
+Инструменты без `readOnlyHint` ChatGPT считает изменяющими и спрашивает подтверждение.
 
 ## Устройство
 - `supabase/migrations` — схема, RLS, RPC-функции (`get_day`, `mark_done`, `set_plan`, `apply_step_ops`).

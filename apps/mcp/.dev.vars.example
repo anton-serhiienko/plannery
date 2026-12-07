@@ -1,7 +1,9 @@
-# Copy to .dev.vars for `wrangler dev` (gitignored). Values for the local Supabase stack.
-# Overrides the production SUPABASE_URL from wrangler.jsonc.
+# Copy to .dev.vars for `wrangler dev` (gitignored). Overrides wrangler.jsonc vars locally.
 SUPABASE_URL=http://127.0.0.1:54321
-SUPABASE_SECRET_KEY=sb_secret_xxx
-# Seed user from supabase/seed.sql
-OWNER_USER_ID=00000000-0000-4000-8000-000000000001
-MCP_PATH_SECRET=local-dev-secret-0123456789abcdef0123456789abcdef
+# PUBLISHABLE_KEY from `pnpm exec supabase status`
+SUPABASE_PUBLISHABLE_KEY=sb_publishable_xxx
+
+# Optional legacy secret-URL mode (all three or none):
+# MCP_PATH_SECRET=local-dev-secret-0123456789abcdef0123456789abcdef
+# SUPABASE_SECRET_KEY=sb_secret_xxx
+# OWNER_USER_ID=00000000-0000-4000-8000-000000000001

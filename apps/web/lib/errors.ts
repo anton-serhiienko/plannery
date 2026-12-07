@@ -1,6 +1,6 @@
 import { DbError } from '@plannery/db';
 
-export type ActionState = { error: string } | { ok: true } | null;
+export type ActionState = { error: string } | { ok: true; message?: string } | null;
 
 /** Maps expected failures to a short Russian message; rethrows the unexpected. */
 export function toUserMessage(error: unknown): string {

@@ -3,7 +3,7 @@ import type { Database } from '@plannery/db';
 import { NextResponse, type NextRequest } from 'next/server';
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from '../env';
 
-const PUBLIC_PATHS = ['/login'];
+const PUBLIC_PATHS = ['/login', '/signup'];
 
 /** Refreshes the auth session cookie and redirects signed-out users to /login. */
 export async function updateSession(request: NextRequest): Promise<NextResponse> {
@@ -37,7 +37,7 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
     url.search = pathname === '/' ? '' : `?next=${encodeURIComponent(pathname + request.nextUrl.search)}`;
     return NextResponse.redirect(url);
   }
-  if (signedIn && pathname === '/login') {
+  if (signedIn && (pathname === '/login' || pathname === '/signup')) {
     const url = request.nextUrl.clone();
     url.pathname = '/';
     url.search = '';

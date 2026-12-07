@@ -10,9 +10,11 @@
     // Invocation logs record the request URL, which contains the secret. Keep them off.
     "logs": { "enabled": true, "invocation_logs": false }
   },
-  // Non-secret config. Secrets (SUPABASE_SECRET_KEY, OWNER_USER_ID, MCP_PATH_SECRET) are set with
-  // `wrangler secret put` in production and read from .dev.vars locally.
+  // Public config. Requests are authorized with the user's OAuth token (RLS applies).
+  // Legacy secret-URL mode is enabled only while MCP_PATH_SECRET, SUPABASE_SECRET_KEY and
+  // OWNER_USER_ID are set as secrets (`wrangler secret put`); delete them to turn it off.
   "vars": {
-    "SUPABASE_URL": "https://puiobwxhdgkvxxxfrmai.supabase.co"
+    "SUPABASE_URL": "https://puiobwxhdgkvxxxfrmai.supabase.co",
+    "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_5cBTsSalQfrPCxBC1Qar4g_5AQIlOYU"
   }
 }

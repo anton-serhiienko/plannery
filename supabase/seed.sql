@@ -28,6 +28,10 @@ begin
   );
 
   -- profiles row is created by the on_auth_user_created trigger.
+  -- The dev user is the approved admin (new sign-ups start as 'pending').
+  update public.profiles
+  set status = 'approved', is_admin = true, decided_at = now()
+  where user_id = v_uid;
 
   insert into public.tasks (id, user_id, title, duration_min, schedule_days)
   values (v_task, v_uid, 'Испанский', 20, array[1, 2, 3, 4, 5, 6, 7]::smallint[]);

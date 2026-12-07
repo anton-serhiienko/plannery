@@ -31,6 +31,20 @@ isOneToOne: false
       referencedColumns: ["id","user_id"]
     }
                   ]
+                },"oauth_client_approvals": {
+                  Row: {
+                    "client_id": string,"decided_at": string,"decided_by": string | null,"status": Database["public"]['Enums']["approval_status"]
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "client_id": string,"decided_at"?: string,"decided_by"?: string | null,"status": Database["public"]['Enums']["approval_status"]
+                  }
+                  Update: {
+                    "client_id"?: string,"decided_at"?: string,"decided_by"?: string | null,"status"?: Database["public"]['Enums']["approval_status"]
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"plan_steps": {
                   Row: {
                     "created_at": string,"description": string,"done_at": string | null,"id": string,"plan_id": string,"position": number,"status": Database["public"]['Enums']["step_status"],"updated_at": string,"user_id": string
@@ -73,14 +87,14 @@ isOneToOne: false
                   ]
                 },"profiles": {
                   Row: {
-                    "created_at": string,"timezone": string,"updated_at": string,"user_id": string
+                    "created_at": string,"decided_at": string | null,"is_admin": boolean,"status": Database["public"]['Enums']["approval_status"],"timezone": string,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"timezone"?: string,"updated_at"?: string,"user_id": string
+                    "created_at"?: string,"decided_at"?: string | null,"is_admin"?: boolean,"status"?: Database["public"]['Enums']["approval_status"],"timezone"?: string,"updated_at"?: string,"user_id": string
                   }
                   Update: {
-                    "created_at"?: string,"timezone"?: string,"updated_at"?: string,"user_id"?: string
+                    "created_at"?: string,"decided_at"?: string | null,"is_admin"?: boolean,"status"?: Database["public"]['Enums']["approval_status"],"timezone"?: string,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     
@@ -105,7 +119,23 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "apply_step_ops":
+            "admin_list_oauth_clients":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "client_id": string,"client_name": string,"client_uri": string,"created_at": string,"decided_at": string,"redirect_uris": string,"registration_type": string,"status": Database["public"]['Enums']["approval_status"]
+            }[]
+                           },
+"admin_list_users":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "created_at": string,"decided_at": string,"email": string,"is_admin": boolean,"status": Database["public"]['Enums']["approval_status"],"user_id": string
+            }[]
+                           },
+"admin_set_oauth_client_status":
+{ Args: { "p_client_id": string,"p_status": Database["public"]['Enums']["approval_status"] }; Returns: undefined
+                           },
+"admin_set_user_status":
+{ Args: { "p_status": Database["public"]['Enums']["approval_status"],"p_user_id": string }; Returns: undefined
+                           },
+"apply_step_ops":
 { Args: { "p_ops": Json,"p_task_id": string,"p_user_id"?: string }; Returns: Json
                            },
 "get_day":
@@ -118,12 +148,15 @@ isOneToOne: false
               "changed": boolean,"date": string,"description": string,"done": boolean,"entry_id": string,"next_step_description": string,"next_step_position": number,"note": string,"step_consumed": boolean,"step_id": string,"step_position": number,"step_reverted": boolean
             }[]
                            },
+"oauth_client_status":
+{ Args: { "p_client_id": string }; Returns: Database["public"]['Enums']["approval_status"]
+                           },
 "set_plan":
 { Args: { "p_goal": string,"p_starts_on"?: string,"p_steps": (string)[],"p_task_id": string,"p_user_id"?: string }; Returns: Json
                            }
           }
           Enums: {
-            "step_status": "pending"|"done"|"skipped"
+            "approval_status": "pending"|"approved"|"blocked","step_status": "pending"|"done"|"skipped"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -239,7 +272,7 @@ export type CompositeTypes<
 export const Constants = {
   "public": {
           Enums: {
-            "step_status": ["pending", "done", "skipped"]
+            "approval_status": ["pending", "approved", "blocked"],"step_status": ["pending", "done", "skipped"]
           }
         }
 } as const

@@ -1,12 +1,15 @@
 'use server';
 
 import {
+  adminSetOAuthClientStatus,
+  adminSetUserStatus,
   applyStepOps,
   createTask,
   DbError,
   deleteTask,
   isIsoDate,
   markDone,
+  oauthClientStatus,
   noteSchema,
   setPlan,
   stepDescriptionSchema,
@@ -14,12 +17,13 @@ import {
   taskTitleSchema,
   updatePlan,
   updateTask,
+  type ApprovalStatus,
   type StepOp,
 } from '@plannery/db';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
-import { requireSession } from '@/lib/auth';
+import { requireAdmin, requireSession, requireSignedIn } from '@/lib/auth';
 import { toUserMessage, type ActionState } from '@/lib/errors';
 import { parseScheduleDays, parseStepLines } from '@/lib/format';
 import { createClient } from '@/lib/supabase/server';
@@ -64,7 +68,32 @@ export async function signInAction(_prev: ActionState, formData: FormData): Prom
     };
   }
   // Only allow local paths to avoid open redirects.
-  redirect(next.startsWith('/') && !next.startsWith('//') ? next : '/');
+  redirect(safeNext(next));
+}
+
+function safeNext(value: FormDataEntryValue | null): string {
+  const next = typeof value === 'string' ? value : '/';
+  return next.startsWith('/') && !next.startsWith('//') ? next : '/';
+}
+
+export async function signUpAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const email = String(formData.get('email') ?? '').trim();
+  const password = String(formData.get('password') ?? '');
+  if (!z.email().safeParse(email).success) return { error: 'Проверь email.' };
+  if (password.length < 10) return { error: 'Пароль: минимум 10 символов.' };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.signUp({ email, password });
+  if (error) {
+    if (error.code === 'user_already_exists') return { error: 'Такой пользователь уже есть. Войди.' };
+    if (error.code === 'weak_password') return { error: 'Пароль слишком простой.' };
+    return { error: 'Не удалось зарегистрироваться. Попробуй позже.' };
+  }
+  if (!data.session) {
+    return { ok: true, message: 'Проверь почту и подтверди email, затем войди.' };
+  }
+  // New accounts wait for the admin; /pending explains that.
+  redirect(`/pending?next=${encodeURIComponent(safeNext(formData.get('next')))}`);
 }
 
 export async function signOutAction(): Promise<void> {
@@ -232,4 +261,69 @@ export async function stepOpAction(
   }
   revalidateTask(taskId);
   return { ok: true };
+}
+
+// ---------------------------------------------------------------- admin
+
+const approvalStatus = z.enum(['pending', 'approved', 'blocked']);
+
+export async function adminSetUserStatusAction(userId: string, status: ApprovalStatus): Promise<ActionState> {
+  const { supabase } = await requireAdmin();
+  try {
+    await adminSetUserStatus(supabase, uuid.parse(userId), approvalStatus.parse(status));
+  } catch (error) {
+    return { error: toUserMessage(error) };
+  }
+  revalidatePath('/admin');
+  return { ok: true };
+}
+
+export async function adminSetClientStatusAction(clientId: string, status: ApprovalStatus): Promise<ActionState> {
+  const { supabase } = await requireAdmin();
+  try {
+    await adminSetOAuthClientStatus(supabase, uuid.parse(clientId), approvalStatus.parse(status));
+  } catch (error) {
+    return { error: toUserMessage(error) };
+  }
+  revalidatePath('/admin');
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------- OAuth consent
+
+/**
+ * Grants an OAuth app access to the user's data. The app must be approved by the
+ * admin; the admin may approve it here in the same step. RLS enforces the same
+ * rule on every request, so this check is about a clear message, not security.
+ */
+export async function approveConsentAction(
+  authorizationId: string,
+  clientId: string,
+  approveApp: boolean,
+): Promise<ActionState> {
+  const { supabase, profile } = await requireSession();
+  let redirectUrl: string;
+  try {
+    const id = uuid.parse(clientId);
+    if (approveApp) {
+      if (!profile.is_admin) return { error: 'Одобрять приложения может только администратор.' };
+      await adminSetOAuthClientStatus(supabase, id, 'approved');
+    }
+    if ((await oauthClientStatus(supabase, id)) !== 'approved') {
+      return { error: 'Приложение ещё не одобрено администратором.' };
+    }
+    const { data, error } = await supabase.auth.oauth.approveAuthorization(authorizationId);
+    if (error || !data) return { error: 'Запрос на доступ устарел. Начни подключение заново.' };
+    redirectUrl = data.redirect_url;
+  } catch (error) {
+    return { error: toUserMessage(error) };
+  }
+  redirect(redirectUrl);
+}
+
+export async function denyConsentAction(authorizationId: string): Promise<ActionState> {
+  const { supabase } = await requireSignedIn();
+  const { data, error } = await supabase.auth.oauth.denyAuthorization(authorizationId);
+  if (error || !data) return { error: 'Запрос на доступ устарел.' };
+  redirect(data.redirect_url);
 }

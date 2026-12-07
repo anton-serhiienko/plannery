@@ -12,3 +12,14 @@ export function createServiceClient(url: string, secretKey: string): PlanneryCli
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   });
 }
+
+/**
+ * Client acting as the user who owns `accessToken` (an Auth session or OAuth app
+ * token). Uses the publishable key, so RLS applies.
+ */
+export function createUserTokenClient(url: string, publishableKey: string, accessToken: string): PlanneryClient {
+  return createClient<Database>(url, publishableKey, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    global: { headers: { Authorization: `Bearer ${accessToken}` } },
+  });
+}
