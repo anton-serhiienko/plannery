@@ -56,8 +56,7 @@ pnpm db:backup                         # дамп облачной БД в backu
 Локальные файлы, которых нет в git (создать по `*.example`):
 - `apps/web/.env.local`;
 - `apps/mcp/.dev.vars`;
-- `supabase/signing_keys.json`: `pnpm exec supabase gen signing-key --algorithm ES256`. CLI сам пишет ключ в файл из
-  `signing_keys_path` (без редиректа stdout!); существующий файл перезапишет, `--append` добавит ключ.
+- `supabase/signing_keys.json`: `echo '[]' > supabase/signing_keys.json && pnpm exec supabase gen signing-key --algorithm ES256 --append`.
 
 ## Как вносить изменения
 
@@ -168,8 +167,9 @@ git push origin main                                # Vercel деплоит ве
     `start` не находит образ (было `rest-version` = `v17.1`), удали этот файл;
   - `supabase stop` делает бэкап, и `start` поднимает старое состояние: после новых миграций делай
     `pnpm db:reset`;
-  - `signing_keys.json` — массив JWK. `gen signing-key` при заданном `signing_keys_path` пишет в файл, а не в
-    stdout (редирект `> file` ломает файл: так падал первый CI);
+  - `signing_keys.json` — массив JWK. При заданном `signing_keys_path` команда `gen signing-key` пишет прямо в файл
+    (не в stdout: редирект `> file` его ломает) и падает, если файла нет. Поэтому сначала `[]`, потом `--append`
+    (на этом дважды падал CI);
   - локальные метаданные OAuth-сервера: `/auth/v1/.well-known/oauth-authorization-server`.
 - **Git Bash на Windows:** в heredoc и `node -e` теряются обратные слэши (`\d` в regex). Для таких
   правок используй Edit/Write или файл-скрипт.

@@ -42,8 +42,10 @@ jobs:
       - name: Start local Supabase
         run: |
           # The local stack signs tokens with an ES256 key (gitignored). With signing_keys_path set
-          # in config.jsonc, the CLI writes a throwaway key straight into that file (as a JWK array).
-          pnpm exec supabase gen signing-key --algorithm ES256 --yes
+          # in config.jsonc, the CLI writes into that file but fails if it does not exist yet,
+          # so start from an empty JWK array and append a throwaway key.
+          echo '[]' > supabase/signing_keys.json
+          pnpm exec supabase gen signing-key --algorithm ES256 --append --yes
           pnpm exec supabase start -x realtime,storage-api,imgproxy,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
 
       - name: Lint database schema
