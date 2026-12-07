@@ -3,7 +3,7 @@
 Ежедневные повторяющиеся задачи, у которых описание дня берётся из плана.
 Планы создаются и правятся из чатов Claude через MCP-сервер.
 
-> README дополняется по мере этапов. Готово: этап 1 (база данных), этап 2 (MCP-сервер локально).
+> README дополняется по мере этапов. Готово: этап 1 (база данных), этап 2 (MCP-сервер локально), этап 3 (деплой MCP + подключение к Claude).
 
 ## Требования
 - Node.js ≥ 22, pnpm (через corepack)
@@ -36,6 +36,52 @@ pnpm inspector                                     # MCP Inspector в брауз
 
 Инструменты: `list_tasks`, `create_task`, `update_task`, `get_today`, `set_plan`,
 `update_plan_steps`, `mark_done`, `get_progress`. Задачу можно указать по id или точному названию.
+
+## Деплой (этап 3)
+
+### База (Supabase, бесплатный тариф)
+```bash
+pnpm exec supabase login
+pnpm exec supabase link --project-ref <project-ref>
+pnpm exec supabase db push --remote          # миграции; seed в облако не попадает
+```
+Своего пользователя создай в дашборде: Authentication → Users → Add user (Auto Confirm).
+Публичная регистрация выключена.
+
+### MCP-сервер (Cloudflare Workers, бесплатный тариф)
+`SUPABASE_URL` лежит в `apps/mcp/wrangler.jsonc` (не секрет). Секреты задаются один раз:
+```bash
+cd apps/mcp
+pnpm exec wrangler login
+pnpm exec wrangler secret put SUPABASE_SECRET_KEY   # Supabase → Project Settings → API Keys → secret (sb_secret_…)
+pnpm exec wrangler secret put OWNER_USER_ID         # id твоего пользователя из auth.users
+pnpm exec wrangler secret put MCP_PATH_SECRET       # openssl rand -hex 32
+pnpm exec wrangler deploy
+```
+URL коннектора: `https://<worker>.<subdomain>.workers.dev/mcp/<MCP_PATH_SECRET>`.
+
+**Ротация секрета** (если URL утёк): `wrangler secret put MCP_PATH_SECRET` с новым значением,
+затем удалить коннектор в Claude и добавить заново с новым URL. Старый URL сразу начинает отвечать 404.
+
+### Риски секрета в URL (MVP)
+- URL — это пароль. Кто его знает, получает полный доступ к задачам и планам на чтение и запись.
+- Он хранится в настройках коннектора Claude и может попасть в скриншоты, историю браузера, логи прокси.
+  Логи вызовов Workers (invocation logs) с URL выключены в `wrangler.jsonc`.
+- Worker работает с secret-ключом Supabase, который обходит RLS. Все запросы фильтруются по `OWNER_USER_ID`.
+- Prompt injection: модель может сама вызвать инструмент. У `set_plan` и `update_plan_steps` стоит
+  `destructiveHint`, не давай им «Allow always». Удаления задач через MCP нет.
+- Безопаснее будет OAuth (этап 5).
+
+## Подключение к Claude
+1. claude.ai → **Customize → Connectors** → **+ Add** → **Add custom connector**.
+2. Name: `Plannery`, URL: полный URL коннектора с секретом.
+3. Sign-in method: **No sign-in** → **Add**.
+4. В карточке коннектора, Tool permissions: чтение (`list_tasks`, `get_today`, `get_progress`)
+   можно разрешить всегда, запись — оставить с подтверждением.
+5. В чате: **+** внизу слева → **Connectors** → включить Plannery.
+
+Коннектор, добавленный на claude.ai, работает и в Claude Desktop, и в мобильных приложениях.
+На тарифе Free доступен один custom connector.
 
 ## Устройство
 - `supabase/migrations` — схема, RLS, RPC-функции (`get_day`, `mark_done`, `set_plan`, `apply_step_ops`).

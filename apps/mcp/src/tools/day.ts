@@ -1,5 +1,5 @@
 import type { McpServer } from '@modelcontextprotocol/server';
-import { getDay, getProgress, markDone, noteSchema } from '@plannery/db';
+import { getDay, getProgress, getUserTimezone, markDone, noteSchema, todayIn } from '@plannery/db';
 import { z } from 'zod';
 import {
   jsonResult,
@@ -27,7 +27,7 @@ export function registerDayTools(server: McpServer, deps: ToolDeps): void {
       safely(async () => {
         const items = await getDay(deps.client, deps.userId, date);
         return jsonResult({
-          date: items[0]?.date ?? date ?? null,
+          date: items[0]?.date ?? date ?? todayIn(await getUserTimezone(deps.client, deps.userId)),
           tasks: items.map((i) => ({
             task_id: i.task_id,
             title: i.title,

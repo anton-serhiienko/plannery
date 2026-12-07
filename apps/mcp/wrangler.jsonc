@@ -13,6 +13,6 @@
   // Non-secret config. Secrets (SUPABASE_SECRET_KEY, OWNER_USER_ID, MCP_PATH_SECRET) are set with
   // `wrangler secret put` in production and read from .dev.vars locally.
   "vars": {
-    "SUPABASE_URL": "http://127.0.0.1:54321"
+    "SUPABASE_URL": "https://puiobwxhdgkvxxxfrmai.supabase.co"
   }
 }

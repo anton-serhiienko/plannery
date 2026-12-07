@@ -11,3 +11,4 @@ coverage/
 supabase/.temp/
 supabase/.branches/
 .idea/
+*.local

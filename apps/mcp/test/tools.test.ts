@@ -44,6 +44,23 @@ async function call(name: string, args: Record<string, unknown> = {}): Promise<T
 }
 
 describe('MCP tools', () => {
+  it('get_today returns the date even when there are no tasks', async () => {
+    const fresh = await createUser(admin);
+    try {
+      const server = createPlanneryServer({ client: admin, userId: fresh.id });
+      const [ct, st] = InMemoryTransport.createLinkedPair();
+      await server.connect(st);
+      const freshClient = new Client({ name: 'test-empty', version: '0.0.0' });
+      await freshClient.connect(ct);
+      const result = await freshClient.callTool({ name: 'get_today', arguments: {} });
+      const text = (result.content as { text: string }[])[0]?.text ?? '';
+      expect(JSON.parse(text)).toEqual({ date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), tasks: [] });
+      await freshClient.close();
+    } finally {
+      await deleteUser(admin, fresh.id);
+    }
+  });
+
   it('exposes the eight tools with annotations', async () => {
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
