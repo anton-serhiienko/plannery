@@ -1,0 +1,13 @@
+node_modules/
+.env
+.env.*
+!.env.example
+.dev.vars
+.next/
+.wrangler/
+dist/
+coverage/
+*.log
+supabase/.temp/
+supabase/.branches/
+.idea/

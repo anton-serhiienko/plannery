@@ -1,0 +1,160 @@
+import type { PlanneryClient } from '../client';
+import { DbError, unwrap } from '../errors';
+import { currentStep, planProgress } from '../logic/plan';
+import { describeSchedule, normalizeSchedule, type ScheduleInput } from '../logic/schedule';
+import type { Plan, PlanStep, TaskWithPlan } from './types';
+
+const TASK_SELECT =
+  'id, title, duration_min, schedule_days, is_active, created_at, updated_at, ' +
+  'plans(id, goal, updated_at, plan_steps(id, position, description, status, done_at))';
+
+interface RawPlan {
+  id: string;
+  goal: string | null;
+  updated_at: string;
+  plan_steps: PlanStep[];
+}
+
+interface RawTask {
+  id: string;
+  title: string;
+  duration_min: number | null;
+  schedule_days: number[];
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+  plans: RawPlan | RawPlan[] | null;
+}
+
+function toTaskWithPlan(raw: RawTask): TaskWithPlan {
+  const rawPlan = Array.isArray(raw.plans) ? (raw.plans[0] ?? null) : raw.plans;
+  const plan: Plan | null = rawPlan
+    ? {
+        id: rawPlan.id,
+        goal: rawPlan.goal,
+        updated_at: rawPlan.updated_at,
+        steps: [...rawPlan.plan_steps].sort((a, b) => a.position - b.position),
+      }
+    : null;
+  const steps = plan?.steps ?? [];
+  return {
+    id: raw.id,
+    title: raw.title,
+    duration_min: raw.duration_min,
+    schedule_days: raw.schedule_days,
+    schedule: describeSchedule(raw.schedule_days),
+    is_active: raw.is_active,
+    created_at: raw.created_at,
+    updated_at: raw.updated_at,
+    plan,
+    current_step: currentStep(steps),
+    progress: planProgress(steps),
+  };
+}
+
+export async function listTasks(
+  client: PlanneryClient,
+  userId: string,
+  options: { includeInactive?: boolean } = {},
+): Promise<TaskWithPlan[]> {
+  let query = client.from('tasks').select(TASK_SELECT).eq('user_id', userId);
+  if (!options.includeInactive) query = query.eq('is_active', true);
+  const rows = unwrap(await query.order('created_at').returns<RawTask[]>());
+  return rows.map(toTaskWithPlan);
+}
+
+export async function getTask(
+  client: PlanneryClient,
+  userId: string,
+  taskId: string,
+): Promise<TaskWithPlan> {
+  const result = await client
+    .from('tasks')
+    .select(TASK_SELECT)
+    .eq('user_id', userId)
+    .eq('id', taskId)
+    .maybeSingle<RawTask>();
+  if (result.error === null && result.data === null) {
+    throw new DbError('not_found', `Task ${taskId} not found`, 'P0002');
+  }
+  return toTaskWithPlan(unwrap(result));
+}
+
+export interface CreateTaskInput {
+  title: string;
+  duration_min?: number | null;
+  schedule?: ScheduleInput;
+}
+
+export async function createTask(
+  client: PlanneryClient,
+  userId: string,
+  input: CreateTaskInput,
+): Promise<TaskWithPlan> {
+  const row = unwrap(
+    await client
+      .from('tasks')
+      .insert({
+        user_id: userId,
+        title: input.title.trim(),
+        duration_min: input.duration_min ?? null,
+        schedule_days: normalizeSchedule(input.schedule ?? 'daily'),
+      })
+      .select('id')
+      .single(),
+  );
+  return getTask(client, userId, row.id);
+}
+
+export interface UpdateTaskInput {
+  title?: string;
+  duration_min?: number | null;
+  schedule?: ScheduleInput;
+  is_active?: boolean;
+}
+
+export async function updateTask(
+  client: PlanneryClient,
+  userId: string,
+  taskId: string,
+  patch: UpdateTaskInput,
+): Promise<{ before: TaskWithPlan; after: TaskWithPlan }> {
+  const before = await getTask(client, userId, taskId);
+  const update: {
+    title?: string;
+    duration_min?: number | null;
+    schedule_days?: number[];
+    is_active?: boolean;
+  } = {};
+  if (patch.title !== undefined) update.title = patch.title.trim();
+  if (patch.duration_min !== undefined) update.duration_min = patch.duration_min;
+  if (patch.schedule !== undefined) update.schedule_days = normalizeSchedule(patch.schedule);
+  if (patch.is_active !== undefined) update.is_active = patch.is_active;
+  if (Object.keys(update).length === 0) {
+    throw new DbError('invalid_input', 'Nothing to update');
+  }
+  unwrap(
+    await client
+      .from('tasks')
+      .update(update)
+      .eq('user_id', userId)
+      .eq('id', taskId)
+      .select('id')
+      .single(),
+  );
+  const after = await getTask(client, userId, taskId);
+  return { before, after };
+}
+
+/** Permanently deletes a task with its plan and history. Returns what was deleted. */
+export async function deleteTask(
+  client: PlanneryClient,
+  userId: string,
+  taskId: string,
+): Promise<TaskWithPlan> {
+  const before = await getTask(client, userId, taskId);
+  unwrap(
+    await client.from('tasks').delete().eq('user_id', userId).eq('id', taskId).select('id').single(),
+  );
+  return before;
+}
