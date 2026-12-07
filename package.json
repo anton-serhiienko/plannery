@@ -15,7 +15,8 @@
     "test": "pnpm -r test",
     "dev:mcp": "pnpm --filter @plannery/mcp dev",
     "inspector": "npx -y @modelcontextprotocol/inspector",
-    "dev:web": "pnpm --filter @plannery/web dev"
+    "dev:web": "pnpm --filter @plannery/web dev",
+    "db:backup": "node scripts/db-backup.mjs"
   },
   "devDependencies": {
     "supabase": "^3.5.0",

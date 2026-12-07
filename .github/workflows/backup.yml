@@ -1,0 +1,80 @@
+name: Database backup
+
+# Daily encrypted dump of the cloud database. Also keeps the Free-plan project from
+# being paused for inactivity. The repository is public: dumps are encrypted with
+# BACKUP_PASSPHRASE before upload, because artifacts are downloadable by any signed-in user.
+#
+# Required repository secrets:
+#   SUPABASE_DB_URL    Session pooler connection string (Supabase → Connect → Session pooler)
+#   BACKUP_PASSPHRASE  Long random passphrase; keep a copy in your password manager
+#
+# Restore: see README → "Бэкапы".
+
+on:
+  schedule:
+    - cron: '17 3 * * *' # 03:17 UTC daily
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-backup
+  cancel-in-progress: false
+
+env:
+  SUPABASE_URL: https://puiobwxhdgkvxxxfrmai.supabase.co
+  SUPABASE_PUBLISHABLE_KEY: sb_publishable_5cBTsSalQfrPCxBC1Qar4g_5AQIlOYU
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check secrets
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          missing=0
+          [ -n "$SUPABASE_DB_URL" ] || { echo "::error::Secret SUPABASE_DB_URL is not set"; missing=1; }
+          [ ${#BACKUP_PASSPHRASE} -ge 20 ] || { echo "::error::Secret BACKUP_PASSPHRASE is missing or shorter than 20 characters"; missing=1; }
+          exit $missing
+
+      - uses: actions/checkout@v7
+
+      - uses: supabase/setup-cli@v3
+        with:
+          version: 3.5.0
+
+      - name: Dump database
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          SUPABASE_CLI: supabase
+        run: node scripts/db-backup.mjs --out backup
+
+      - name: Encrypt
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          name="plannery-backup-$(date -u +%Y-%m-%d)"
+          tar -czf - -C backup . \
+            | gpg --batch --yes --symmetric --cipher-algo AES256 \
+                --pinentry-mode loopback --passphrase-fd 3 \
+                --output "$name.tar.gz.gpg" 3<<<"$BACKUP_PASSPHRASE"
+          # The plaintext dump never leaves the runner; drop it right away.
+          find backup -type f -delete
+          echo "BACKUP_FILE=$name.tar.gz.gpg" >> "$GITHUB_ENV"
+          ls -l "$name.tar.gz.gpg"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.BACKUP_FILE }}
+          path: ${{ env.BACKUP_FILE }}
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Keep the project active
+        run: |
+          curl -fsS "$SUPABASE_URL/auth/v1/health" -H "apikey: $SUPABASE_PUBLISHABLE_KEY" > /dev/null
+          echo "Supabase Auth responded"

@@ -49,6 +49,7 @@ pnpm dev:mcp                  # http://localhost:8787  (apps/mcp/.dev.vars)
 pnpm inspector                # MCP Inspector (OAuth Quick Flow против локального стека)
 pnpm --filter @plannery/web build      # прод-сборка (включает tsc)
 pnpm exec supabase db lint             # проверка схемы
+pnpm db:backup                         # дамп облачной БД в backups/ (через supabase link)
 ```
 
 Локальный вход: `dev@plannery.local` / `plannery-dev-123` (seed, это админ).
@@ -127,6 +128,17 @@ git push origin main                                # Vercel деплоит ве
 - **Действия в проде** (`db push --remote`, деплой, запись данных) подтверждай у пользователя, если он
   не попросил явно. Читать прод можно: `pnpm exec supabase db query --remote --read-only "..."`.
 
+## CI и бэкапы
+- **`.github/workflows/ci.yml`:** typecheck, unit, `supabase start` (с временным ES256-ключом),
+  `db lint`, интеграционные тесты db и MCP, сборка web. Новый тест должен проходить и в CI (Linux, без
+  `supabase/.temp`). Перед push прогоняй `pnpm typecheck && pnpm test` локально.
+- **`.github/workflows/backup.yml`:** ежедневный зашифрованный дамп (`scripts/db-backup.mjs` + gpg) в
+  артефакт и пинг Supabase против паузы. Секреты `SUPABASE_DB_URL` и `BACKUP_PASSPHRASE` задаёт
+  пользователь. **Репозиторий публичный:** незашифрованные дампы, токены и пароли не должны попадать
+  ни в артефакты, ни в логи.
+- **Новые таблицы** с секретами или временными токенами добавляй в исключения `-x` в `scripts/db-backup.mjs`.
+- **Версии actions** указаны мажорными тегами (`@v7`); при обновлении проверяй changelog.
+
 ## Git
 
 - Работа в ветке (`feature/...`), затем fast-forward merge в `main` и push. Пользователь разрешил
@@ -134,7 +146,8 @@ git push origin main                                # Vercel деплоит ве
 - Conventional Commits (`feat(db): ...`, `fix(web): ...`). Автор коммитов уже настроен в локальном
   git-конфиге репозитория.
 - **Не коммитить:** `.env*` (кроме `.example`), `apps/mcp/.dev.vars`, `supabase/signing_keys.json`,
-  `*.local`, `.playwright-mcp/`.
+  `*.local`, `.playwright-mcp/`, `backups/`.
+- **Репозиторий публичный.** Всё, что коммитится, видят все.
 
 ## Безопасность (инварианты)
 
@@ -170,8 +183,6 @@ git push origin main                                # Vercel деплоит ве
 
 ## Идеи на будущее (не сделано)
 
-- **CI** (GitHub Actions): typecheck, unit-тесты и интеграционные с `supabase start`.
-- **Регулярный `supabase db dump`:** на Free нет восстановимых бэкапов.
 - **Настройка часового пояса в UI** (сейчас только в базе).
 - **Вход через Google** (отложен: проверить вход в установленном PWA на iOS).
 - **Свой SMTP** (Resend) для подтверждения email и CAPTCHA на регистрацию.

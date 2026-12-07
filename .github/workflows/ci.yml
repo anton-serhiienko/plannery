@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Typecheck, tests, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6 # version comes from package.json "packageManager"
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Unit tests
+        run: |
+          pnpm --filter @plannery/db test:unit
+          pnpm --filter @plannery/web test
+
+      - name: Start local Supabase
+        run: |
+          # The local stack signs tokens with an ES256 key (gitignored); create a throwaway one.
+          pnpm exec supabase gen signing-key --algorithm ES256 \
+            | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const k=JSON.parse(s);process.stdout.write(JSON.stringify(Array.isArray(k)?k:[k]))})" \
+            > supabase/signing_keys.json
+          pnpm exec supabase start -x realtime,storage-api,imgproxy,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+
+      - name: Lint database schema
+        run: pnpm exec supabase db lint --level warning
+
+      - name: Integration tests (db + MCP)
+        run: |
+          pnpm --filter @plannery/db test
+          pnpm --filter @plannery/mcp test
+
+      - name: Build web
+        env:
+          # Build only needs the variables to exist; no requests are made at build time.
+          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_build_placeholder
+        run: pnpm --filter @plannery/web build

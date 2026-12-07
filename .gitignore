@@ -17,3 +17,4 @@ supabase/.branches/
 .wrangler-dev.log
 next-env.d.ts
 *.tsbuildinfo
+backups/

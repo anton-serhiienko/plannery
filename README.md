@@ -1,5 +1,7 @@
 # Plannery
 
+[![CI](https://github.com/anton-serhiienko/plannery/actions/workflows/ci.yml/badge.svg)](https://github.com/anton-serhiienko/plannery/actions/workflows/ci.yml)
+
 Ежедневные повторяющиеся задачи, у которых описание дня берётся из плана.
 Планы создаются и правятся из чатов Claude через MCP-сервер.
 
@@ -114,6 +116,52 @@ pnpm exec wrangler secret delete OWNER_USER_ID
 
 Установка на телефон: открой сайт → iOS Safari: «Поделиться → На экран „Домой“»;
 Android Chrome: меню → «Установить приложение».
+
+## CI
+`.github/workflows/ci.yml` запускается на каждый push в `main` и на pull request:
+typecheck, unit-тесты, локальный Supabase в Docker, линтер схемы, интеграционные тесты (db + MCP,
+включая OAuth-поток) и сборка PWA. Репозиторий публичный, поэтому минуты Actions бесплатны.
+
+## Бэкапы
+На Supabase Free нет автоматических бэкапов, поэтому их делаем сами.
+
+**Вручную (локально):**
+```bash
+pnpm db:backup        # → backups/<дата>/{roles,schema,data}.sql (папка в .gitignore)
+```
+Работает через привязанный проект (`supabase link`), пароль БД не нужен.
+
+**Автоматически (GitHub Actions, `.github/workflows/backup.yml`):** каждый день в 03:17 UTC
+(и вручную: Actions → Database backup → Run workflow). Дамп шифруется (`gpg`, AES-256) и сохраняется
+артефактом на 30 дней. Шифрование обязательно: репозиторий публичный, а артефакты публичных
+репозиториев может скачать любой залогиненный пользователь GitHub. Заодно workflow обращается к
+Supabase, поэтому бесплатный проект не уснёт от неактивности.
+
+Секреты репозитория (Settings → Secrets and variables → Actions → New repository secret):
+- `SUPABASE_DB_URL`: Supabase → **Connect** → **Session pooler**, строка вида
+  `postgresql://postgres.<ref>:<пароль>@aws-0-eu-west-1.pooler.supabase.com:5432/postgres`.
+  Пароль БД: Project Settings → Database (можно сбросить). Спецсимволы в пароле — URL-encoded.
+- `BACKUP_PASSPHRASE`: длинная случайная фраза (`openssl rand -base64 32`). **Сохрани её в менеджере
+  паролей:** без неё бэкап не расшифровать.
+
+В дамп **не** попадают сессии, refresh-токены, одноразовые токены и журнал входов: они не нужны для
+восстановления. После восстановления все входят заново.
+
+GitHub отключает расписание в публичных репозиториях после 60 дней без коммитов (присылает письмо);
+включить обратно: Actions → Database backup → Enable workflow.
+
+**Восстановление** в новый проект Supabase:
+```bash
+gpg --decrypt plannery-backup-YYYY-MM-DD.tar.gz.gpg | tar -xzf -     # спросит BACKUP_PASSPHRASE
+pnpm exec supabase link --project-ref <новый-ref>
+pnpm exec supabase db push --remote --yes                            # схема из миграций
+psql --single-transaction --variable ON_ERROR_STOP=1 \
+  --command 'SET session_replication_role = replica' \
+  --file data.sql --dbname "<SUPABASE_DB_URL нового проекта>"          # данные
+```
+`schema.sql` и `roles.sql` — справочные копии; схему восстанавливают миграции, чтобы сохранилась история
+`db push`. Затем настрой Auth (раздел выше), обнови `SUPABASE_URL` и ключи в Worker'е и Vercel и
+переподключи коннектор в Claude: новые ключи подписи делают старые токены недействительными.
 
 ## Подключение к Claude
 1. claude.ai → **Customize → Connectors** → **+ Add** → **Add custom connector**.
