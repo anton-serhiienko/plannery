@@ -12,3 +12,8 @@ supabase/.temp/
 supabase/.branches/
 .idea/
 *.local
+.playwright-mcp/
+.web.log
+.wrangler-dev.log
+next-env.d.ts
+*.tsbuildinfo

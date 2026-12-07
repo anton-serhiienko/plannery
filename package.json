@@ -14,7 +14,8 @@
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "dev:mcp": "pnpm --filter @plannery/mcp dev",
-    "inspector": "npx -y @modelcontextprotocol/inspector"
+    "inspector": "npx -y @modelcontextprotocol/inspector",
+    "dev:web": "pnpm --filter @plannery/web dev"
   },
   "devDependencies": {
     "supabase": "^3.5.0",

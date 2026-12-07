@@ -1,0 +1,27 @@
+import { DbError } from '@plannery/db';
+
+export type ActionState = { error: string } | { ok: true } | null;
+
+/** Maps expected failures to a short Russian message; rethrows the unexpected. */
+export function toUserMessage(error: unknown): string {
+  if (error instanceof DbError) {
+    if (/plan starts on/i.test(error.message)) {
+      return 'План ещё не начался: этот день нельзя отметить.';
+    }
+    if (/future date/i.test(error.message)) return 'Нельзя отметить будущий день.';
+    switch (error.kind) {
+      case 'not_found':
+        return 'Не найдено. Обнови страницу.';
+      case 'invalid_input':
+        return 'Проверь введённые данные.';
+      case 'forbidden':
+        return 'Нет доступа.';
+      case 'conflict':
+        return 'Конфликт данных. Обнови страницу и попробуй ещё раз.';
+      default:
+        break;
+    }
+  }
+  if (error instanceof RangeError) return 'Проверь введённые данные.';
+  throw error;
+}

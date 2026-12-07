@@ -1,0 +1,104 @@
+import {
+  addDays,
+  getDay,
+  getUserTimezone,
+  isIsoDate,
+  listTasks,
+  todayIn,
+} from '@plannery/db';
+import Link from 'next/link';
+import { DayCard } from '@/components/DayCard';
+import { cardClass } from '@/components/ui';
+import { requireSession } from '@/lib/auth';
+import { formatDayLong, formatDayShort, relativeDayLabel } from '@/lib/format';
+
+export default async function TodayPage({ searchParams }: { searchParams: Promise<{ date?: string }> }) {
+  const { supabase, userId } = await requireSession();
+  const { date: dateParam } = await searchParams;
+  const requested = dateParam && isIsoDate(dateParam) ? dateParam : undefined;
+
+  const timezone = await getUserTimezone(supabase, userId);
+  const today = todayIn(timezone);
+  const day = requested ?? today;
+  const [items, tasks] = await Promise.all([getDay(supabase, userId, day), listTasks(supabase, userId)]);
+
+  const upcoming = tasks.filter((t) => t.plan?.starts_on && t.plan.starts_on > day);
+  const doneCount = items.filter((i) => i.done).length;
+  const relative = relativeDayLabel(day, today);
+  const isFuture = day > today;
+
+  return (
+    <>
+      <header className="flex items-end justify-between gap-2 pt-6 pb-4">
+        <div>
+          <h1 className="text-2xl font-bold">{relative ?? formatDayShort(day, today)}</h1>
+          <p className="text-sm text-muted first-letter:uppercase">{formatDayLong(day)}</p>
+        </div>
+        <nav aria-label="Выбор дня" className="flex items-center gap-1">
+          <Link
+            href={`/?date=${addDays(day, -1)}`}
+            aria-label="Предыдущий день"
+            className="grid size-10 place-items-center rounded-xl bg-surface text-lg text-muted hover:text-fg"
+          >
+            ‹
+          </Link>
+          {day !== today ? (
+            <Link href="/" className="h-10 rounded-xl bg-surface px-3 text-sm leading-10 text-accent">
+              Сегодня
+            </Link>
+          ) : null}
+          <Link
+            href={`/?date=${addDays(day, 1)}`}
+            aria-label="Следующий день"
+            className="grid size-10 place-items-center rounded-xl bg-surface text-lg text-muted hover:text-fg"
+          >
+            ›
+          </Link>
+        </nav>
+      </header>
+
+      {items.length > 0 ? (
+        <>
+          <p className="mb-3 text-sm text-muted">
+            {isFuture ? 'Предпросмотр: текущие шаги планов' : `Выполнено ${doneCount} из ${items.length}`}
+          </p>
+          <ul className="space-y-3">
+            {items.map((item) => (
+              <li key={item.task_id}>
+                <DayCard item={item} date={day} readOnly={isFuture} />
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <div className={`${cardClass} p-6 text-center`}>
+          <p className="text-muted">На этот день задач нет.</p>
+          <Link href="/tasks" className="mt-2 inline-block text-sm text-accent">
+            К задачам
+          </Link>
+        </div>
+      )}
+
+      {upcoming.length > 0 ? (
+        <section className="mt-8">
+          <h2 className="mb-2 text-sm font-medium text-muted">Скоро начнутся</h2>
+          <ul className="space-y-2">
+            {upcoming.map((t) => (
+              <li key={t.id}>
+                <Link
+                  href={`/tasks/${t.id}`}
+                  className={`${cardClass} flex items-center justify-between px-4 py-3 hover:border-faint`}
+                >
+                  <span>{t.title}</span>
+                  <span className="text-sm text-muted">
+                    с {formatDayShort(t.plan?.starts_on ?? day, today)}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+    </>
+  );
+}

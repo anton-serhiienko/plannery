@@ -3,7 +3,7 @@
 Ежедневные повторяющиеся задачи, у которых описание дня берётся из плана.
 Планы создаются и правятся из чатов Claude через MCP-сервер.
 
-> README дополняется по мере этапов. Готово: этап 1 (база данных), этап 2 (MCP-сервер локально), этап 3 (деплой MCP + подключение к Claude).
+> README дополняется по мере этапов. Готово: этап 1 (база данных), этап 2 (MCP-сервер локально), этап 3 (деплой MCP + подключение к Claude), этап 4 (PWA-клиент).
 
 ## Требования
 - Node.js ≥ 22, pnpm (через corepack)
@@ -36,6 +36,14 @@ pnpm inspector                                     # MCP Inspector в брауз
 
 Инструменты: `list_tasks`, `create_task`, `update_task`, `get_today`, `set_plan`,
 `update_plan_steps`, `mark_done`, `get_progress`. Задачу можно указать по id или точному названию.
+
+## PWA-клиент локально (этап 4)
+```bash
+cp apps/web/.env.example apps/web/.env.local   # вставь PUBLISHABLE_KEY из `pnpm exec supabase status`
+pnpm dev:web                                   # http://localhost:3000, вход: dev@plannery.local / plannery-dev-123
+```
+Service worker регистрируется только в production-сборке (`pnpm --filter @plannery/web build && … start`).
+Иконки генерируются из SVG: `node apps/web/scripts/generate-icons.mjs`.
 
 ## Деплой (этап 3)
 
@@ -72,6 +80,18 @@ URL коннектора: `https://<worker>.<subdomain>.workers.dev/mcp/<MCP_PAT
   `destructiveHint`, не давай им «Allow always». Удаления задач через MCP нет.
 - Безопаснее будет OAuth (этап 5).
 
+### PWA (Vercel, Hobby)
+1. vercel.com → **Add New → Project** → импортируй репозиторий из GitHub.
+2. **Root Directory:** `apps/web` (Framework: Next.js определится сам).
+3. **Environment Variables:**
+   - `NEXT_PUBLIC_SUPABASE_URL` = `https://<project-ref>.supabase.co`
+   - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` = publishable-ключ (Supabase → Project Settings → API Keys)
+   - `ENABLE_EXPERIMENTAL_COREPACK` = `1` (Vercel возьмёт pnpm из `packageManager`)
+4. **Deploy.** Дальше каждый push в `main` деплоится автоматически.
+
+Установка на телефон: открой сайт → iOS Safari: «Поделиться → На экран „Домой“»;
+Android Chrome: меню → «Установить приложение».
+
 ## Подключение к Claude
 1. claude.ai → **Customize → Connectors** → **+ Add** → **Add custom connector**.
 2. Name: `Plannery`, URL: полный URL коннектора с секретом.
@@ -86,6 +106,7 @@ URL коннектора: `https://<worker>.<subdomain>.workers.dev/mcp/<MCP_PAT
 ## Устройство
 - `supabase/migrations` — схема, RLS, RPC-функции (`get_day`, `mark_done`, `set_plan`, `apply_step_ops`).
 - `packages/db` — типы, чистая логика (даты, расписание, текущий шаг, серия), repo-функции для MCP и веба.
+- `apps/web` — Next.js 16 PWA: «Сегодня», задачи, план, история. Server Actions + RLS (сессия пользователя).
 - `apps/mcp` — Cloudflare Worker: `createMcpHandler` (stateless, Streamable HTTP) + MCP SDK v2, секрет в пути.
 
 ### Правила дня
