@@ -344,7 +344,7 @@ sequenceDiagram
 | Сервис | Что настроено | Как обновляется |
 |---|---|---|
 | Supabase (`puiobwxhdgkvxxxfrmai`, eu-west-1, Free) | Миграции; Auth: ES256, OAuth Server + DCR, signup on, confirm email off, Site URL = PWA | `pnpm exec supabase db push --remote` **вручную**. GitHub-интеграция подключена, но не деплоит |
-| Cloudflare Workers (`plannery-mcp`, Free) | `https://plannery-mcp.plannery-mcp.workers.dev/mcp`; секреты `VAPID_PRIVATE_KEY`, `PUSH_HOOK_SECRET` | `pnpm --filter @plannery/mcp deploy` вручную |
+| Cloudflare Workers (`plannery-mcp`, Free) | `https://plannery-mcp.plannery-mcp.workers.dev/mcp`; секреты `VAPID_PRIVATE_KEY`, `PUSH_HOOK_SECRET` | `pnpm --filter @plannery/mcp run deploy` вручную |
 | Vercel (Hobby) | Root `apps/web`; env `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `ENABLE_EXPERIMENTAL_COREPACK=1` | автоматически при push в `main` |
 | GitHub (`anton-serhiienko/plannery`, публичный) | ветка `main`; Actions: `ci.yml` (проверки), `backup.yml` (зашифрованный дамп + пинг против паузы; расписание пока выключено) | секреты `SUPABASE_DB_URL`, `BACKUP_PASSPHRASE` |
 | Claude | custom connector, OAuth (DCR), приложение «Claude» одобрено | переподключение в Customize → Connectors |

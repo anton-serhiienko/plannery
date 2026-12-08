@@ -123,7 +123,7 @@ Push локально (необязательно): `pnpm --filter @plannery/mcp
 ```bash
 pnpm exec supabase db push --remote --dry-run       # посмотреть, что уйдёт
 pnpm exec supabase db push --remote --yes           # применить миграции в облако (seed не уходит)
-pnpm --filter @plannery/mcp deploy                  # Worker
+pnpm --filter @plannery/mcp run deploy                  # Worker
 git push origin main                                # Vercel деплоит веб автоматически
 ```
 - **Supabase project ref:** `puiobwxhdgkvxxxfrmai`. GitHub-интеграция Supabase **не** применяет
@@ -189,6 +189,8 @@ git push origin main                                # Vercel деплоит ве
   обёртка `withHost()`.
 - **`get_day`** возвращает выполненные записи даже для деактивированных задач: так задумано, история
   дня не пропадает.
+- **`pnpm --filter X deploy`** в pnpm 12 — встроенная команда pnpm (`ERR_PNPM_INVALID_DEPLOY_TARGET`),
+  а не скрипт пакета. Для Worker'а: `pnpm --filter @plannery/mcp run deploy`.
 - **Deploy Worker'а** раскатывается не мгновенно: первые секунды может отвечать старый isolate.
 - **zod 4** сворачивает `string | null` в `type: ["string","null"]`. MCP Inspector предупреждает о
   переносимости. Для Claude и ChatGPT это не проблема.
