@@ -18,7 +18,7 @@ import { SubmitButton } from '@/components/SubmitButton';
 import { TaskFields } from '@/components/TaskFields';
 import { cardClass, inputClass, labelClass } from '@/components/ui';
 import { requireSession } from '@/lib/auth';
-import { formatDayShort, pluralRu, relativeDayLabel, scheduleLabel } from '@/lib/format';
+import { formatDayShort, formatMinutes, pluralRu, relativeDayLabel, scheduleLabel } from '@/lib/format';
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -61,6 +61,7 @@ export default async function TaskPage({ params }: Params) {
         <p className="text-sm text-muted">
           {scheduleLabel(task.schedule_days)}
           {task.duration_min ? ` · ${task.duration_min} мин` : ''}
+          {task.limit_min ? ` · не больше ${formatMinutes(task.limit_min)}` : ''}
           {task.is_active ? '' : ' · выключена'}
         </p>
       </header>
@@ -166,7 +167,12 @@ export default async function TaskPage({ params }: Params) {
       <details className={`${cardClass} mt-8 p-4`}>
         <summary className="cursor-pointer font-medium">Настройки задачи</summary>
         <ActionForm action={updateTaskAction.bind(null, task.id)} className="mt-4 space-y-4">
-          <TaskFields title={task.title} durationMin={task.duration_min} scheduleDays={task.schedule_days} />
+          <TaskFields
+            title={task.title}
+            durationMin={task.duration_min}
+            limitMin={task.limit_min}
+            scheduleDays={task.schedule_days}
+          />
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" name="is_active" defaultChecked={task.is_active} className="size-4 accent-accent" />
             Задача активна (показывать в «Сегодня»)

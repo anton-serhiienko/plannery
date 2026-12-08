@@ -9,6 +9,8 @@ export function toUserMessage(error: unknown): string {
       return 'План ещё не начался: этот день нельзя отметить.';
     }
     if (/future date/i.test(error.message)) return 'Нельзя отметить будущий день.';
+    if (/not part of today/i.test(error.message)) return 'Этой задачи сегодня нет в расписании.';
+    if (/already done today/i.test(error.message)) return 'Задача уже выполнена сегодня.';
     switch (error.kind) {
       case 'not_found':
         return 'Не найдено. Обнови страницу.';

@@ -46,6 +46,10 @@ export function ActionForm({ action, children, className, resetOnSuccess, onSucc
         <p role="alert" className="mt-2 text-sm text-danger">
           {state.error}
         </p>
+      ) : state?.message ? (
+        <p role="status" className="mt-2 text-sm text-muted">
+          {state.message}
+        </p>
       ) : null}
     </form>
   );

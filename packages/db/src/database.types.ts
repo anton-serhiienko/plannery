@@ -33,14 +33,14 @@ isOneToOne: false
                   ]
                 },"notification_settings": {
                   Row: {
-                    "created_at": string,"daily_enabled": boolean,"daily_time": string,"last_daily_sent_on": string | null,"updated_at": string,"user_id": string
+                    "created_at": string,"daily_enabled": boolean,"daily_time": string,"last_daily_sent_on": string | null,"test_requested_at": string | null,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"daily_enabled"?: boolean,"daily_time"?: string,"last_daily_sent_on"?: string | null,"updated_at"?: string,"user_id"?: string
+                    "created_at"?: string,"daily_enabled"?: boolean,"daily_time"?: string,"last_daily_sent_on"?: string | null,"test_requested_at"?: string | null,"updated_at"?: string,"user_id"?: string
                   }
                   Update: {
-                    "created_at"?: string,"daily_enabled"?: boolean,"daily_time"?: string,"last_daily_sent_on"?: string | null,"updated_at"?: string,"user_id"?: string
+                    "created_at"?: string,"daily_enabled"?: boolean,"daily_time"?: string,"last_daily_sent_on"?: string | null,"test_requested_at"?: string | null,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     
@@ -182,6 +182,9 @@ isOneToOne: false
 "oauth_client_status":
 { Args: { "p_client_id": string }; Returns: Database["public"]['Enums']["approval_status"]
                            },
+"request_test_push":
+{ Args: { "p_user_id"?: string }; Returns: undefined
+                           },
 "save_push_subscription":
 { Args: { "p_auth": string,"p_endpoint": string,"p_p256dh": string }; Returns: string
                            },
@@ -191,6 +194,7 @@ isOneToOne: false
 "daily_enabled": boolean,
 "daily_time": string,
 "last_daily_sent_on": string | null,
+"test_requested_at": string | null,
 "updated_at": string,
 "user_id": string
             }

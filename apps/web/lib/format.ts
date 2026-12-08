@@ -66,3 +66,12 @@ export function pluralRu(n: number, one: string, few: string, many: string): str
   if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few;
   return many;
 }
+
+/** 90 -> "1 ч 30 мин", 60 -> "1 ч", 45 -> "45 мин" (same wording as the push messages). */
+export function formatMinutes(min: number): string {
+  const total = Math.max(0, Math.floor(min));
+  const h = Math.floor(total / 60);
+  const m = total % 60;
+  if (h === 0) return `${m} мин`;
+  return m === 0 ? `${h} ч` : `${h} ч ${m} мин`;
+}

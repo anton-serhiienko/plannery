@@ -79,13 +79,15 @@ create policy "push_subscriptions: delete own" on public.push_subscriptions
 
 -- ---------------------------------------------------------------------------
 -- notification_settings: no row = defaults (daily reminder on, 17:00).
--- last_daily_sent_on is written only by the dispatcher.
+-- last_daily_sent_on is written only by the dispatcher; test_requested_at by
+-- request_test_push() and the dispatcher.
 -- ---------------------------------------------------------------------------
 create table public.notification_settings (
   user_id            uuid primary key default auth.uid() references auth.users (id) on delete cascade,
   daily_enabled      boolean not null default true,
   daily_time         time not null default '17:00',
   last_daily_sent_on date,
+  test_requested_at  timestamptz,
   created_at         timestamptz not null default now(),
   updated_at         timestamptz not null default now()
 );
@@ -96,8 +98,8 @@ create trigger notification_settings_updated_at before update on public.notifica
 alter table public.notification_settings enable row level security;
 revoke all on public.notification_settings from anon, authenticated;
 grant select on public.notification_settings to authenticated;
-grant insert (user_id, daily_enabled, daily_time) on public.notification_settings to authenticated;
-grant update (daily_enabled, daily_time) on public.notification_settings to authenticated;
+grant insert (user_id, daily_enabled, daily_time, test_requested_at) on public.notification_settings to authenticated;
+grant update (daily_enabled, daily_time, test_requested_at) on public.notification_settings to authenticated;
 grant all on public.notification_settings to service_role;
 
 create policy "notification_settings: read own" on public.notification_settings
@@ -438,6 +440,24 @@ begin
 end;
 $$;
 
+-- "Send a test": the next dispatcher run (within a minute) pushes to every
+-- device of the user. Proves the whole chain: cron -> Worker -> push service.
+create function public.request_test_push(p_user_id uuid default null)
+returns void
+language plpgsql
+volatile
+security invoker
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.resolve_uid(p_user_id);
+begin
+  insert into public.notification_settings as ns (user_id, test_requested_at)
+  values (v_uid, now())
+  on conflict (user_id) do update set test_requested_at = excluded.test_requested_at;
+end;
+$$;
+
 -- ---------------------------------------------------------------------------
 -- collect_due_pushes: what is due at p_now, marked as sent in the same
 -- transaction (so nothing goes out twice). Returns
@@ -449,6 +469,7 @@ $$;
 --     today's tasks are not done; marked as handled either way.
 --   * Limit: running or stopped timers that reached tasks.limit_min, not done,
 --     not notified yet.
+--   * Test: requested in the last 10 minutes via request_test_push().
 -- ---------------------------------------------------------------------------
 create function public.collect_due_pushes(p_now timestamptz default now())
 returns jsonb
@@ -460,6 +481,7 @@ as $$
 declare
   v_daily jsonb;
   v_limit jsonb;
+  v_test  jsonb;
 begin
   -- One collector at a time (overlapping cron runs, manual calls).
   perform pg_advisory_xact_lock(hashtext('plannery.collect_due_pushes'));
@@ -558,7 +580,34 @@ begin
   from due d
   join public.push_subscriptions s on s.user_id = d.user_id;
 
-  return v_daily || v_limit;
+  with due as (
+    update public.notification_settings ns
+    set test_requested_at = null
+    from public.profiles p
+    where p.user_id = ns.user_id
+      and p.status = 'approved'
+      and ns.test_requested_at is not null
+      and ns.test_requested_at > p_now - interval '10 minutes'
+    returning ns.user_id
+  )
+  select coalesce(jsonb_agg(
+    jsonb_build_object(
+      'endpoint', s.endpoint,
+      'p256dh', s.p256dh,
+      'auth', s.auth,
+      'payload', jsonb_build_object(
+        'title', 'Plannery',
+        'body', 'Уведомления работают',
+        'tag', 'test',
+        'url', '/settings'
+      )
+    ) order by s.created_at
+  ), '[]'::jsonb)
+  into v_test
+  from due d
+  join public.push_subscriptions s on s.user_id = d.user_id;
+
+  return v_daily || v_limit || v_test;
 end;
 $$;
 
@@ -649,6 +698,7 @@ revoke execute on function
   public.start_timer(uuid, uuid),
   public.stop_timer(uuid, uuid),
   public.set_notification_settings(boolean, time, uuid),
+  public.request_test_push(uuid),
   public.save_push_subscription(text, text, text),
   public.collect_due_pushes(timestamptz)
 from public, anon, authenticated;
@@ -657,7 +707,8 @@ grant execute on function
   public.get_day(date, uuid),
   public.start_timer(uuid, uuid),
   public.stop_timer(uuid, uuid),
-  public.set_notification_settings(boolean, time, uuid)
+  public.set_notification_settings(boolean, time, uuid),
+  public.request_test_push(uuid)
 to authenticated, service_role;
 
 grant execute on function public.save_push_subscription(text, text, text) to authenticated;

@@ -44,6 +44,11 @@ export async function getProfile(client: PlanneryClient, userId: string): Promis
   return unwrap(row);
 }
 
+/** The only profile field a user may change; the database checks the IANA name. */
+export async function setTimezone(client: PlanneryClient, userId: string, timezone: string): Promise<void> {
+  unwrap(await client.from('profiles').update({ timezone }).eq('user_id', userId).select('user_id').single());
+}
+
 export async function adminListUsers(client: PlanneryClient): Promise<AdminUser[]> {
   const rows: AdminUser[] = unwrap(await client.rpc('admin_list_users'));
   return rows;

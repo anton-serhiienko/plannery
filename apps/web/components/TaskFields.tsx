@@ -4,11 +4,17 @@ import { inputClass, labelClass } from './ui';
 interface TaskFieldsProps {
   title?: string;
   durationMin?: number | null;
+  limitMin?: number | null;
   scheduleDays?: readonly number[];
 }
 
-/** Title, duration and weekday checkboxes shared by the create and edit forms. */
-export function TaskFields({ title = '', durationMin = null, scheduleDays = [1, 2, 3, 4, 5, 6, 7] }: TaskFieldsProps) {
+/** Title, duration, daily limit and weekday checkboxes shared by the create and edit forms. */
+export function TaskFields({
+  title = '',
+  durationMin = null,
+  limitMin = null,
+  scheduleDays = [1, 2, 3, 4, 5, 6, 7],
+}: TaskFieldsProps) {
   return (
     <>
       <div>
@@ -41,6 +47,26 @@ export function TaskFields({ title = '', durationMin = null, scheduleDays = [1, 
           placeholder="20"
           className={`${inputClass} max-w-32`}
         />
+      </div>
+      <div>
+        <label htmlFor="limit_min" className={labelClass}>
+          Не больше, минут в день
+        </label>
+        <input
+          id="limit_min"
+          name="limit_min"
+          type="number"
+          inputMode="numeric"
+          min={1}
+          max={1440}
+          defaultValue={limitMin ?? ''}
+          placeholder="90"
+          aria-describedby="limit_min_hint"
+          className={`${inputClass} max-w-32`}
+        />
+        <p id="limit_min_hint" className="mt-1 text-xs text-faint">
+          Необязательно. Запусти таймер на экране «Сегодня»: по истечении лимита придёт уведомление.
+        </p>
       </div>
       <fieldset>
         <legend className={labelClass}>Дни</legend>

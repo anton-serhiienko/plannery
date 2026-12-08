@@ -65,7 +65,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
           <ul className="space-y-3">
             {items.map((item) => (
               <li key={item.task_id}>
-                <DayCard item={item} date={day} readOnly={isFuture} />
+                <DayCard item={item} date={day} readOnly={isFuture} isToday={day === today} />
               </li>
             ))}
           </ul>

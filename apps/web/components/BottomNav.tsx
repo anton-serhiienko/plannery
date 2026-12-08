@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 const ITEMS = [
   { href: '/', label: 'Сегодня', match: (p: string) => p === '/', adminOnly: false },
   { href: '/tasks', label: 'Задачи', match: (p: string) => p.startsWith('/tasks'), adminOnly: false },
+  { href: '/settings', label: 'Настройки', match: (p: string) => p.startsWith('/settings'), adminOnly: false },
   { href: '/admin', label: 'Админ', match: (p: string) => p.startsWith('/admin'), adminOnly: true },
 ] as const;
 

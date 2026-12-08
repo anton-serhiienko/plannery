@@ -4,6 +4,7 @@ import type { DayItem } from '@plannery/db';
 import Link from 'next/link';
 import { useOptimistic, useState, useTransition } from 'react';
 import { saveNoteAction, setDoneAction } from '@/app/actions';
+import { TaskTimer } from './TaskTimer';
 import { cardClass, inputClass } from './ui';
 
 interface DayCardProps {
@@ -11,9 +12,11 @@ interface DayCardProps {
   date: string;
   /** Future dates are a preview: no checkbox, no note. */
   readOnly: boolean;
+  /** The timer exists only for today. */
+  isToday: boolean;
 }
 
-export function DayCard({ item, date, readOnly }: DayCardProps) {
+export function DayCard({ item, date, readOnly, isToday }: DayCardProps) {
   const [optimisticDone, setOptimisticDone] = useOptimistic(item.done);
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -95,6 +98,16 @@ export function DayCard({ item, date, readOnly }: DayCardProps) {
           </div>
           <p className={`mt-1 leading-snug wrap-break-word ${optimisticDone ? 'text-muted' : ''}`}>{item.description}</p>
           {step ? <p className="mt-1 text-xs text-faint">{step}</p> : null}
+          {item.limit_min && isToday ? (
+            <TaskTimer
+              taskId={item.task_id}
+              title={item.title}
+              limitMin={item.limit_min}
+              startedAt={item.timer_started_at}
+              elapsedSec={item.timer_elapsed_sec}
+              done={optimisticDone}
+            />
+          ) : null}
 
           {readOnly ? null : noteOpen ? (
             <div className="mt-3">

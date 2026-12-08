@@ -59,6 +59,12 @@ export async function setNotificationSettings(
   return { daily_enabled: row.daily_enabled, daily_time: toHhMm(row.daily_time) };
 }
 
+/** Asks the dispatcher to push a test message to every device of the user (within a minute). */
+export async function requestTestPush(client: PlanneryClient, userId: string): Promise<void> {
+  const { error } = await client.rpc('request_test_push', { p_user_id: userId });
+  if (error) throw toDbError(error);
+}
+
 /**
  * Saves this device's push subscription for the signed-in user.
  * Session clients only: the database takes the user from the session.

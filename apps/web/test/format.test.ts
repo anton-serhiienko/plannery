@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   formatDayLong,
   formatDayShort,
+  formatMinutes,
   parseScheduleDays,
   parseStepLines,
   pluralRu,
@@ -63,5 +64,15 @@ describe('pluralRu', () => {
     [112, 'дней'],
   ])('%i → %s', (n, expected) => {
     expect(pluralRu(n, 'день', 'дня', 'дней')).toBe(expected);
+  });
+});
+
+describe('formatMinutes', () => {
+  it('reads like the push messages', () => {
+    expect(formatMinutes(0)).toBe('0 мин');
+    expect(formatMinutes(45)).toBe('45 мин');
+    expect(formatMinutes(60)).toBe('1 ч');
+    expect(formatMinutes(90)).toBe('1 ч 30 мин');
+    expect(formatMinutes(89.9)).toBe('1 ч 29 мин');
   });
 });

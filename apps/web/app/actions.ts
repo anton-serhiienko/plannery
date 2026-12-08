@@ -6,14 +6,21 @@ import {
   applyStepOps,
   createTask,
   DbError,
+  deletePushSubscription,
   deleteTask,
   isIsoDate,
   markDone,
   oauthClientStatus,
   noteSchema,
+  requestTestPush,
+  savePushSubscription,
+  setNotificationSettings,
   setPlan,
+  setTimezone,
+  startTimer,
   stepDescriptionSchema,
   stepStatusSchema,
+  stopTimer,
   taskTitleSchema,
   updatePlan,
   updateTask,
@@ -130,6 +137,105 @@ export async function saveNoteAction(taskId: string, date: string, note: string)
   return { ok: true };
 }
 
+export async function startTimerAction(taskId: string): Promise<ActionState> {
+  const { supabase, userId } = await requireSession();
+  try {
+    await startTimer(supabase, userId, uuid.parse(taskId));
+  } catch (error) {
+    return { error: toUserMessage(error) };
+  }
+  revalidatePath('/');
+  return { ok: true };
+}
+
+export async function stopTimerAction(taskId: string): Promise<ActionState> {
+  const { supabase, userId } = await requireSession();
+  try {
+    await stopTimer(supabase, userId, uuid.parse(taskId));
+  } catch (error) {
+    return { error: toUserMessage(error) };
+  }
+  revalidatePath('/');
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------- notifications
+
+const pushSubscriptionSchema = z.object({
+  endpoint: z.url({ protocol: /^https$/ }).max(2048),
+  keys: z.object({ p256dh: z.string().min(1).max(200), auth: z.string().min(1).max(100) }),
+});
+
+/** Saves the browser's PushSubscription (its toJSON()) for the signed-in user. */
+export async function savePushSubscriptionAction(subscription: unknown): Promise<ActionState> {
+  const { supabase } = await requireSession();
+  const parsed = pushSubscriptionSchema.safeParse(subscription);
+  if (!parsed.success) return { error: 'Браузер вернул неверную подписку.' };
+  try {
+    await savePushSubscription(supabase, {
+      endpoint: parsed.data.endpoint,
+      p256dh: parsed.data.keys.p256dh,
+      auth: parsed.data.keys.auth,
+    });
+  } catch (error) {
+    return { error: toUserMessage(error) };
+  }
+  revalidatePath('/settings');
+  return { ok: true };
+}
+
+export async function deletePushSubscriptionAction(endpoint: string): Promise<ActionState> {
+  const { supabase, userId } = await requireSession();
+  try {
+    await deletePushSubscription(supabase, userId, z.string().max(2048).parse(endpoint));
+  } catch (error) {
+    return { error: toUserMessage(error) };
+  }
+  revalidatePath('/settings');
+  return { ok: true };
+}
+
+export async function requestTestPushAction(): Promise<ActionState> {
+  const { supabase, userId } = await requireSession();
+  try {
+    await requestTestPush(supabase, userId);
+  } catch (error) {
+    return { error: toUserMessage(error) };
+  }
+  return { ok: true, message: 'Отправлено. Уведомление придёт в течение минуты.' };
+}
+
+const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+
+export async function saveNotificationSettingsAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const { supabase, userId } = await requireSession();
+  const time = hhmm.safeParse(formData.get('daily_time'));
+  if (!time.success) return { error: 'Укажи время в формате ЧЧ:ММ.' };
+  try {
+    await setNotificationSettings(supabase, userId, {
+      daily_enabled: formData.get('daily_enabled') === 'on',
+      daily_time: time.data,
+    });
+  } catch (error) {
+    return { error: toUserMessage(error) };
+  }
+  revalidatePath('/settings');
+  return { ok: true, message: 'Сохранено.' };
+}
+
+export async function setTimezoneAction(timezone: string): Promise<ActionState> {
+  const { supabase, userId } = await requireSession();
+  try {
+    await setTimezone(supabase, userId, z.string().min(1).max(64).parse(timezone));
+  } catch (error) {
+    if (error instanceof z.ZodError) return { error: 'Неизвестный часовой пояс.' };
+    const message = toUserMessage(error);
+    return { error: message === 'Проверь введённые данные.' ? 'Неизвестный часовой пояс.' : message };
+  }
+  revalidatePath('/', 'layout');
+  return { ok: true };
+}
+
 // ---------------------------------------------------------------- tasks
 
 export async function createTaskAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -143,6 +249,7 @@ export async function createTaskAction(_prev: ActionState, formData: FormData): 
     const task = await createTask(supabase, userId, {
       title: title.data,
       duration_min: optionalDuration(formData.get('duration_min')),
+      limit_min: optionalDuration(formData.get('limit_min')),
       schedule: days,
     });
     taskId = task.id;
@@ -168,6 +275,7 @@ export async function updateTaskAction(
     await updateTask(supabase, userId, uuid.parse(taskId), {
       title: title.data,
       duration_min: optionalDuration(formData.get('duration_min')),
+      limit_min: optionalDuration(formData.get('limit_min')),
       schedule: days,
       is_active: formData.get('is_active') === 'on',
     });

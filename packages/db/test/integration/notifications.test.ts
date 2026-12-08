@@ -7,6 +7,7 @@ import {
   collectDuePushes,
   countPushSubscriptions,
   getNotificationSettings,
+  requestTestPush,
   savePushSubscription,
   setNotificationSettings,
   startTimer,
@@ -175,6 +176,28 @@ describe('time limit', () => {
     const weekdayTomorrow = ((new Date().getUTCDay() + 1) % 7) || 7; // ISO weekday of tomorrow
     const other = await createBackdatedTask(admin, user.id, { scheduleDays: [weekdayTomorrow] });
     await expect(startTimer(client, user.id, other)).rejects.toMatchObject({ kind: 'invalid_input' });
+  });
+});
+
+describe('test push', () => {
+  it('goes to every device once, and only while fresh', async () => {
+    await setNotificationSettings(client, user.id, { daily_enabled: false, daily_time: '17:00' });
+    const second = await subscribe(client);
+    await requestTestPush(client, user.id);
+    const due = await collect(undefined, [endpoint, second]);
+    expect(due.map((m) => m.payload.tag)).toEqual(['test', 'test']);
+    expect(due[0]?.payload).toEqual({ title: 'Plannery', body: 'Уведомления работают', tag: 'test', url: '/settings' });
+    expect(await collect(undefined, [endpoint, second])).toEqual([]);
+
+    await requestTestPush(client, user.id);
+    expect(await collect(minutesFromNow(11))).toEqual([]); // stale request is dropped
+  });
+
+  it('cannot fake the dispatcher bookkeeping', async () => {
+    const { error } = await client
+      .from('notification_settings')
+      .upsert({ user_id: user.id, last_daily_sent_on: '2000-01-01' });
+    expect(error?.code).toBe('42501');
   });
 });
 
