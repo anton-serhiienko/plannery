@@ -23,6 +23,8 @@ export interface TaskWithPlan {
   id: string;
   title: string;
   duration_min: number | null;
+  /** Daily time cap in minutes; null = no limit. */
+  limit_min: number | null;
   schedule_days: number[];
   schedule: ScheduleInput;
   is_active: boolean;
@@ -51,6 +53,11 @@ export interface DayItem {
   note: string | null;
   done_at: string | null;
   plan_starts_on: IsoDate | null;
+  limit_min: number | null;
+  /** Set while the timer runs. */
+  timer_started_at: string | null;
+  /** Seconds accumulated before `timer_started_at` (earlier start/stop rounds). */
+  timer_elapsed_sec: number;
 }
 
 export interface MarkDoneResult {
@@ -109,7 +116,7 @@ export interface DayHistoryEntry {
 }
 
 export interface TaskProgress {
-  task: Pick<TaskWithPlan, 'id' | 'title' | 'duration_min' | 'schedule' | 'is_active'>;
+  task: Pick<TaskWithPlan, 'id' | 'title' | 'duration_min' | 'limit_min' | 'schedule' | 'is_active'>;
   goal: string | null;
   starts_on: IsoDate | null;
   plan: PlanProgress;
@@ -118,4 +125,44 @@ export interface TaskProgress {
   streak_days: number;
   done_days_total: number;
   recent: DayHistoryEntry[];
+}
+
+export interface TimerStarted {
+  entry_id: string;
+  timer_started_at: string;
+  timer_elapsed_sec: number;
+  limit_min: number | null;
+}
+
+export interface TimerStopped {
+  entry_id: string | null;
+  timer_elapsed_sec: number;
+  /** False when no timer was running. */
+  stopped: boolean;
+}
+
+export interface NotificationSettings {
+  daily_enabled: boolean;
+  /** Local time "HH:MM". */
+  daily_time: string;
+}
+
+/** Browser PushSubscription.toJSON() fields the server needs. */
+export interface PushSubscriptionInput {
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+}
+
+export interface PushPayload {
+  title: string;
+  body: string;
+  /** Same tag = the newer notification replaces the older one. */
+  tag: string;
+  url: string;
+}
+
+/** One message for one device, as handed to the push sender. */
+export interface DuePush extends PushSubscriptionInput {
+  payload: PushPayload;
 }

@@ -7,14 +7,14 @@ export type Database = {
           Tables: {
             "day_entries": {
                   Row: {
-                    "created_at": string,"date": string,"description_snapshot": string,"done": boolean,"done_at": string | null,"id": string,"note": string | null,"plan_step_id": string | null,"task_id": string,"updated_at": string,"user_id": string
+                    "created_at": string,"date": string,"description_snapshot": string,"done": boolean,"done_at": string | null,"id": string,"note": string | null,"plan_step_id": string | null,"task_id": string,"timer_elapsed_sec": number,"timer_notified_at": string | null,"timer_started_at": string | null,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"date": string,"description_snapshot": string,"done"?: boolean,"done_at"?: string | null,"id"?: string,"note"?: string | null,"plan_step_id"?: string | null,"task_id": string,"updated_at"?: string,"user_id"?: string
+                    "created_at"?: string,"date": string,"description_snapshot": string,"done"?: boolean,"done_at"?: string | null,"id"?: string,"note"?: string | null,"plan_step_id"?: string | null,"task_id": string,"timer_elapsed_sec"?: number,"timer_notified_at"?: string | null,"timer_started_at"?: string | null,"updated_at"?: string,"user_id"?: string
                   }
                   Update: {
-                    "created_at"?: string,"date"?: string,"description_snapshot"?: string,"done"?: boolean,"done_at"?: string | null,"id"?: string,"note"?: string | null,"plan_step_id"?: string | null,"task_id"?: string,"updated_at"?: string,"user_id"?: string
+                    "created_at"?: string,"date"?: string,"description_snapshot"?: string,"done"?: boolean,"done_at"?: string | null,"id"?: string,"note"?: string | null,"plan_step_id"?: string | null,"task_id"?: string,"timer_elapsed_sec"?: number,"timer_notified_at"?: string | null,"timer_started_at"?: string | null,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -30,6 +30,20 @@ isOneToOne: false
       referencedRelation: "tasks"
       referencedColumns: ["id","user_id"]
     }
+                  ]
+                },"notification_settings": {
+                  Row: {
+                    "created_at": string,"daily_enabled": boolean,"daily_time": string,"last_daily_sent_on": string | null,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"daily_enabled"?: boolean,"daily_time"?: string,"last_daily_sent_on"?: string | null,"updated_at"?: string,"user_id"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"daily_enabled"?: boolean,"daily_time"?: string,"last_daily_sent_on"?: string | null,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    
                   ]
                 },"oauth_client_approvals": {
                   Row: {
@@ -99,16 +113,30 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
-                },"tasks": {
+                },"push_subscriptions": {
                   Row: {
-                    "created_at": string,"duration_min": number | null,"id": string,"is_active": boolean,"schedule_days": (number)[],"title": string,"updated_at": string,"user_id": string
+                    "auth": string,"created_at": string,"endpoint": string,"id": string,"p256dh": string,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"duration_min"?: number | null,"id"?: string,"is_active"?: boolean,"schedule_days"?: (number)[],"title": string,"updated_at"?: string,"user_id"?: string
+                    "auth": string,"created_at"?: string,"endpoint": string,"id"?: string,"p256dh": string,"updated_at"?: string,"user_id"?: string
                   }
                   Update: {
-                    "created_at"?: string,"duration_min"?: number | null,"id"?: string,"is_active"?: boolean,"schedule_days"?: (number)[],"title"?: string,"updated_at"?: string,"user_id"?: string
+                    "auth"?: string,"created_at"?: string,"endpoint"?: string,"id"?: string,"p256dh"?: string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"tasks": {
+                  Row: {
+                    "created_at": string,"duration_min": number | null,"id": string,"is_active": boolean,"limit_min": number | null,"schedule_days": (number)[],"title": string,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"duration_min"?: number | null,"id"?: string,"is_active"?: boolean,"limit_min"?: number | null,"schedule_days"?: (number)[],"title": string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"duration_min"?: number | null,"id"?: string,"is_active"?: boolean,"limit_min"?: number | null,"schedule_days"?: (number)[],"title"?: string,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     
@@ -138,9 +166,12 @@ isOneToOne: false
 "apply_step_ops":
 { Args: { "p_ops": Json,"p_task_id": string,"p_user_id"?: string }; Returns: Json
                            },
+"collect_due_pushes":
+{ Args: { "p_now"?: string }; Returns: Json
+                           },
 "get_day":
 { Args: { "p_date"?: string,"p_user_id"?: string }; Returns: {
-              "date": string,"description": string,"done": boolean,"done_at": string,"duration_min": number,"entry_id": string,"is_scheduled": boolean,"note": string,"plan_starts_on": string,"plan_step_id": string,"schedule_days": (number)[],"step_position": number,"steps_done": number,"steps_total": number,"task_id": string,"title": string
+              "date": string,"description": string,"done": boolean,"done_at": string,"duration_min": number,"entry_id": string,"is_scheduled": boolean,"limit_min": number,"note": string,"plan_starts_on": string,"plan_step_id": string,"schedule_days": (number)[],"step_position": number,"steps_done": number,"steps_total": number,"task_id": string,"timer_elapsed_sec": number,"timer_started_at": string,"title": string
             }[]
                            },
 "mark_done":
@@ -151,8 +182,36 @@ isOneToOne: false
 "oauth_client_status":
 { Args: { "p_client_id": string }; Returns: Database["public"]['Enums']["approval_status"]
                            },
+"save_push_subscription":
+{ Args: { "p_auth": string,"p_endpoint": string,"p_p256dh": string }; Returns: string
+                           },
+"set_notification_settings":
+{ Args: { "p_daily_enabled": boolean,"p_daily_time": string,"p_user_id"?: string }; Returns: {
+              "created_at": string,
+"daily_enabled": boolean,
+"daily_time": string,
+"last_daily_sent_on": string | null,
+"updated_at": string,
+"user_id": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "notification_settings"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "set_plan":
 { Args: { "p_goal": string,"p_starts_on"?: string,"p_steps": (string)[],"p_task_id": string,"p_user_id"?: string }; Returns: Json
+                           },
+"start_timer":
+{ Args: { "p_task_id": string,"p_user_id"?: string }; Returns: {
+              "entry_id": string,"limit_min": number,"timer_elapsed_sec": number,"timer_started_at": string
+            }[]
+                           },
+"stop_timer":
+{ Args: { "p_task_id": string,"p_user_id"?: string }; Returns: {
+              "entry_id": string,"stopped": boolean,"timer_elapsed_sec": number
+            }[]
                            }
           }
           Enums: {

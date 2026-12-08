@@ -66,6 +66,7 @@ export async function getProgress(
       id: task.id,
       title: task.title,
       duration_min: task.duration_min,
+      limit_min: task.limit_min,
       schedule: task.schedule,
       is_active: task.is_active,
     },

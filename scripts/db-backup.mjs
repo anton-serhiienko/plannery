@@ -56,6 +56,8 @@ const dumps = [
         'auth.oauth_client_states',
         'auth.saml_relay_states',
         'auth.webauthn_challenges',
+        // Push endpoints + keys let anyone message the device; users re-subscribe after a restore.
+        'public.push_subscriptions',
       ].join(','),
     ],
   },

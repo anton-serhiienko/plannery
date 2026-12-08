@@ -5,7 +5,7 @@ import { describeSchedule, normalizeSchedule, type ScheduleInput } from '../logi
 import type { Plan, PlanStep, TaskWithPlan } from './types';
 
 const TASK_SELECT =
-  'id, title, duration_min, schedule_days, is_active, created_at, updated_at, ' +
+  'id, title, duration_min, limit_min, schedule_days, is_active, created_at, updated_at, ' +
   'plans(id, goal, starts_on, updated_at, plan_steps(id, position, description, status, done_at))';
 
 interface RawPlan {
@@ -20,6 +20,7 @@ interface RawTask {
   id: string;
   title: string;
   duration_min: number | null;
+  limit_min: number | null;
   schedule_days: number[];
   is_active: boolean;
   created_at: string;
@@ -43,6 +44,7 @@ function toTaskWithPlan(raw: RawTask): TaskWithPlan {
     id: raw.id,
     title: raw.title,
     duration_min: raw.duration_min,
+    limit_min: raw.limit_min,
     schedule_days: raw.schedule_days,
     schedule: describeSchedule(raw.schedule_days),
     is_active: raw.is_active,
@@ -85,6 +87,8 @@ export async function getTask(
 export interface CreateTaskInput {
   title: string;
   duration_min?: number | null;
+  /** Daily time cap in minutes; null = no limit. */
+  limit_min?: number | null;
   schedule?: ScheduleInput;
 }
 
@@ -100,6 +104,7 @@ export async function createTask(
         user_id: userId,
         title: input.title.trim(),
         duration_min: input.duration_min ?? null,
+        limit_min: input.limit_min ?? null,
         schedule_days: normalizeSchedule(input.schedule ?? 'daily'),
       })
       .select('id')
@@ -111,6 +116,8 @@ export async function createTask(
 export interface UpdateTaskInput {
   title?: string;
   duration_min?: number | null;
+  /** Daily time cap in minutes; null = no limit. */
+  limit_min?: number | null;
   schedule?: ScheduleInput;
   is_active?: boolean;
 }
@@ -125,11 +132,13 @@ export async function updateTask(
   const update: {
     title?: string;
     duration_min?: number | null;
+    limit_min?: number | null;
     schedule_days?: number[];
     is_active?: boolean;
   } = {};
   if (patch.title !== undefined) update.title = patch.title.trim();
   if (patch.duration_min !== undefined) update.duration_min = patch.duration_min;
+  if (patch.limit_min !== undefined) update.limit_min = patch.limit_min;
   if (patch.schedule !== undefined) update.schedule_days = normalizeSchedule(patch.schedule);
   if (patch.is_active !== undefined) update.is_active = patch.is_active;
   if (Object.keys(update).length === 0) {

@@ -9,3 +9,4 @@ export * from './repo/day';
 export * from './repo/plans';
 export * from './repo/progress';
 export * from './repo/admin';
+export * from './repo/notifications';
