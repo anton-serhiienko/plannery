@@ -612,16 +612,23 @@ begin
     return;
   end if;
 
-  select net.http_post(
-    url := v_url,
-    body := jsonb_build_object('messages', v_messages),
-    headers := jsonb_build_object(
-      'Content-Type', 'application/json',
-      'Authorization', 'Bearer ' || v_secret
-    ),
-    timeout_milliseconds := 15000
-  ) into v_request;
-  insert into private.push_requests (id) values (v_request);
+  -- Batches of 40: a Workers Free invocation may make at most 50 subrequests.
+  for r in
+    select jsonb_agg(m.value order by m.ord) as batch
+    from jsonb_array_elements(v_messages) with ordinality as m(value, ord)
+    group by (m.ord - 1) / 40
+  loop
+    select net.http_post(
+      url := v_url,
+      body := jsonb_build_object('messages', r.batch),
+      headers := jsonb_build_object(
+        'Content-Type', 'application/json',
+        'Authorization', 'Bearer ' || v_secret
+      ),
+      timeout_milliseconds := 15000
+    ) into v_request;
+    insert into private.push_requests (id) values (v_request);
+  end loop;
 end;
 $$;
 

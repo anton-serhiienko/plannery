@@ -13,7 +13,9 @@
   // Public config. Requests are authorized with the user's OAuth token (RLS applies).
   // Legacy secret-URL mode is enabled only while MCP_PATH_SECRET, SUPABASE_SECRET_KEY and
   // OWNER_USER_ID are set as secrets (`wrangler secret put`); delete them to turn it off.
+  // Web push is on only while the secrets VAPID_PRIVATE_KEY and PUSH_HOOK_SECRET are set.
   "vars": {
+    "VAPID_SUBJECT": "https://plannery-mcp.plannery-mcp.workers.dev",
     "SUPABASE_URL": "https://puiobwxhdgkvxxxfrmai.supabase.co",
     "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_5cBTsSalQfrPCxBC1Qar4g_5AQIlOYU"
   }

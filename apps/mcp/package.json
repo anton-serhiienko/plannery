@@ -8,7 +8,8 @@
     "deploy": "wrangler deploy",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
-    "types": "wrangler types"
+    "types": "wrangler types",
+    "vapid": "node scripts/vapid.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "^2.4.0",

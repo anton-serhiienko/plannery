@@ -3,6 +3,7 @@ import { createServiceClient, createUserTokenClient } from '@plannery/db';
 import { createMcpHandler } from 'agents/mcp/server';
 import { bearerToken, createTokenVerifier, type TokenVerifier } from './auth';
 import type { ServerConfig } from './config';
+import { handlePush, PUSH_PATH } from './push';
 import { authorizeSecretPath } from './route';
 import { createPlanneryServer } from './server';
 import type { ToolDeps } from './tools/shared';
@@ -30,6 +31,8 @@ function json(body: unknown, init: ResponseInit = {}): Response {
 export interface AppOptions {
   /** Overridable for tests. */
   verifyToken?: TokenVerifier;
+  /** Outgoing requests to push services. */
+  fetch?: typeof fetch;
 }
 
 export function createApp(config: ServerConfig, options: AppOptions = {}) {
@@ -99,6 +102,11 @@ export function createApp(config: ServerConfig, options: AppOptions = {}) {
             extra: { mode: 'user', userId: verified.userId } satisfies AuthExtra,
           },
         });
+      }
+
+      // Web push sender, called by the database cron job (pg_net) with a shared secret.
+      if (url.pathname === PUSH_PATH && config.push) {
+        return handlePush(request, config.push, options.fetch ?? fetch);
       }
 
       if (config.legacy) {

@@ -7,3 +7,9 @@ SUPABASE_PUBLISHABLE_KEY=sb_publishable_xxx
 # MCP_PATH_SECRET=local-dev-secret-0123456789abcdef0123456789abcdef
 # SUPABASE_SECRET_KEY=sb_secret_xxx
 # OWNER_USER_ID=00000000-0000-4000-8000-000000000001
+
+# Optional web push (POST /internal/push): both secrets or neither.
+# VAPID_PRIVATE_KEY from `pnpm --filter @plannery/mcp vapid` (its public half goes to the web env).
+# PUSH_HOOK_SECRET: 32+ URL-safe chars; the same value goes to the database Vault (push_hook_secret).
+# VAPID_PRIVATE_KEY={"kty":"EC","crv":"P-256","d":"...","x":"...","y":"..."}
+# PUSH_HOOK_SECRET=local-push-hook-secret-0123456789abcdef

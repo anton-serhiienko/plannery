@@ -42,7 +42,26 @@ describe('parseConfig', () => {
       supabaseUrl: 'http://127.0.0.1:54321',
       publishableKey: oauthOnly.SUPABASE_PUBLISHABLE_KEY,
       legacy: null,
+      push: null,
     });
+  });
+
+  it('enables web push only with both secrets and a valid private JWK', () => {
+    const jwk = { kty: 'EC', crv: 'P-256', d: 'd'.repeat(43), x: 'x'.repeat(43), y: 'y'.repeat(43) };
+    const push = {
+      PUSH_HOOK_SECRET: SECRET,
+      VAPID_PRIVATE_KEY: JSON.stringify(jwk),
+      VAPID_SUBJECT: 'https://plannery.example',
+    };
+    expect(parseConfig({ ...oauthOnly, ...push }).push).toEqual({
+      hookSecret: SECRET,
+      vapidPrivateJwk: jwk,
+      vapidSubject: 'https://plannery.example',
+    });
+    expect(() => parseConfig({ ...oauthOnly, PUSH_HOOK_SECRET: SECRET })).toThrow(/set together/);
+    const bad = () => parseConfig({ ...oauthOnly, ...push, VAPID_PRIVATE_KEY: 'not-a-json-web-key-value' });
+    expect(bad).toThrow(/VAPID_PRIVATE_KEY/);
+    expect(bad).not.toThrow(/not-a-json/);
   });
 
   it('enables the legacy secret path only when all three legacy vars are set', () => {

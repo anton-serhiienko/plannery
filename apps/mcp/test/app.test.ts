@@ -37,7 +37,7 @@ function withHost(input: string | URL | Request, init?: RequestInit): Request {
 
 beforeAll(async () => {
   const { url, publishableKey } = inject('supabase');
-  app = createApp({ supabaseUrl: url, publishableKey, legacy: null });
+  app = createApp({ supabaseUrl: url, publishableKey, legacy: null, push: null });
   service = serviceClient();
   user = await createUser(service);
   await createBackdatedTask(service, user.id, { title: 'Испанский' });
@@ -141,6 +141,7 @@ describe('legacy secret path (migration period)', () => {
       supabaseUrl: url,
       publishableKey,
       legacy: { pathSecret: secret, secretKey, ownerUserId: user.id },
+      push: null,
     });
     const transport = new StreamableHTTPClientTransport(new URL(`${ORIGIN}/mcp/${secret}`), {
       fetch: (input, init) => legacyApp.fetch(withHost(input, init)),
