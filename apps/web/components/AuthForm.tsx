@@ -18,7 +18,9 @@ export function AuthForm({ mode, next, action }: AuthFormProps) {
   const other = isSignup ? '/login' : '/signup';
   const nextQuery = next !== '/' ? `?next=${encodeURIComponent(next)}` : '';
 
-  // onSubmit, not <form action>: React 19 would clear the email after a failed attempt.
+  // Hydrated: onSubmit runs the action so React 19 does not clear the email after a failed
+  // attempt. Before hydration `action` makes it a POST; without it the browser would send a GET
+  // with the password in the URL.
   function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const formData = new FormData(e.currentTarget);
@@ -30,7 +32,7 @@ export function AuthForm({ mode, next, action }: AuthFormProps) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <form action={dispatch} onSubmit={handleSubmit} className="space-y-4">
       <input type="hidden" name="next" value={next} />
       <div>
         <label htmlFor="email" className={labelClass}>

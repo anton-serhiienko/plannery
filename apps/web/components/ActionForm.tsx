@@ -16,8 +16,11 @@ interface ActionFormProps {
 /**
  * A form bound to a server action that shows the action's error message.
  *
- * Submits via onSubmit, not `<form action>`: React 19 resets an `action` form after every
- * call, failed ones included, which would wipe what the user typed.
+ * Once hydrated, onSubmit runs the action itself: React 19 resets an `action` form after every
+ * call, failed ones included, which would wipe what the user typed. Calling preventDefault
+ * inside a transition makes React skip its own action call and the reset.
+ * `action` stays for the moments before hydration: without it the browser falls back to a
+ * GET to the current URL, which puts every field (passwords too) into the query string.
  */
 export function ActionForm({ action, children, className, resetOnSuccess, onSuccess }: ActionFormProps) {
   const [state, dispatch, pending] = useActionState(action, null);
@@ -37,7 +40,7 @@ export function ActionForm({ action, children, className, resetOnSuccess, onSucc
   }
 
   return (
-    <form ref={formRef} onSubmit={handleSubmit} className={className}>
+    <form ref={formRef} action={dispatch} onSubmit={handleSubmit} className={className}>
       <FormPendingContext value={pending}>{children}</FormPendingContext>
       {state && 'error' in state ? (
         <p role="alert" className="mt-2 text-sm text-danger">
