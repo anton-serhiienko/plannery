@@ -15,10 +15,12 @@ export function ConsentButtons({
   onDeny: () => Promise<ActionState>;
 }) {
   const [pending, startTransition] = useTransition();
+  const [running, setRunning] = useState<'approve' | 'deny' | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  function run(action: () => Promise<ActionState>) {
+  function run(kind: 'approve' | 'deny', action: () => Promise<ActionState>) {
     setError(null);
+    setRunning(kind);
     startTransition(async () => {
       const r = await action();
       if (r && 'error' in r) setError(r.error);
@@ -31,19 +33,19 @@ export function ConsentButtons({
         <button
           type="button"
           disabled={pending}
-          onClick={() => run(onDeny)}
+          onClick={() => run('deny', onDeny)}
           className="h-11 flex-1 rounded-xl bg-surface-2 px-3 text-sm font-semibold whitespace-nowrap disabled:opacity-60"
         >
-          Отклонить
+          {pending && running === 'deny' ? 'Подождите…' : 'Отклонить'}
         </button>
         {canApprove ? (
           <button
             type="button"
             disabled={pending}
-            onClick={() => run(onApprove)}
+            onClick={() => run('approve', onApprove)}
             className="h-11 flex-[1.4] rounded-xl bg-accent px-3 text-sm font-semibold whitespace-nowrap text-accent-fg disabled:opacity-60"
           >
-            {pending ? 'Подождите…' : approveLabel}
+            {pending && running === 'approve' ? 'Подождите…' : approveLabel}
           </button>
         ) : null}
       </div>

@@ -32,7 +32,7 @@ export function StatusButtons({
   }
 
   const tone =
-    status === 'approved' ? 'text-accent' : status === 'blocked' ? 'text-danger' : 'text-yellow-300';
+    status === 'approved' ? 'text-accent' : status === 'blocked' ? 'text-danger' : 'text-warn';
 
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -44,7 +44,7 @@ export function StatusButtons({
               type="button"
               disabled={pending}
               onClick={() => set('approved')}
-              className="h-8 rounded-lg bg-accent px-3 text-xs font-semibold text-accent-fg disabled:opacity-60"
+              className="h-11 rounded-lg bg-accent px-4 text-sm font-semibold text-accent-fg disabled:opacity-60"
             >
               Одобрить
             </button>
@@ -54,7 +54,7 @@ export function StatusButtons({
               type="button"
               disabled={pending}
               onClick={() => set('blocked')}
-              className="h-8 rounded-lg border border-danger/40 px-3 text-xs text-danger disabled:opacity-60"
+              className="h-11 rounded-lg border border-danger/40 px-4 text-sm text-danger disabled:opacity-60"
             >
               Заблокировать
             </button>

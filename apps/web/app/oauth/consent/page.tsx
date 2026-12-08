@@ -83,12 +83,12 @@ export default async function ConsentPage({
       </p>
 
       {status === 'pending' && profile.is_admin ? (
-        <p className="mt-4 rounded-xl bg-yellow-300/10 px-3 py-2 text-sm text-yellow-200">
+        <p className="mt-4 rounded-xl bg-warn/10 px-3 py-2 text-sm text-warn">
           Приложение новое и ещё не одобрено. «Разрешить» одобрит его как администратор.
         </p>
       ) : null}
       {status === 'pending' && !profile.is_admin ? (
-        <p className="mt-4 rounded-xl bg-yellow-300/10 px-3 py-2 text-sm text-yellow-200">
+        <p className="mt-4 rounded-xl bg-warn/10 px-3 py-2 text-sm text-warn">
           Приложение ждёт одобрения администратора. Попробуй подключиться позже.
         </p>
       ) : null}

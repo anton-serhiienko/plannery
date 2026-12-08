@@ -6,12 +6,14 @@
   --color-surface-2: #1c2027;
   --color-line: #272c35;
   --color-fg: #e7e9ec;
-  --color-muted: #8d95a3;
-  --color-faint: #5d6573;
+  /* muted ≥ 6:1, faint ≥ 4.5:1 on every surface (WCAG AA for small text). */
+  --color-muted: #a3abb8;
+  --color-faint: #808898;
   --color-accent: #3ddc97;
   --color-accent-fg: #04241a;
   --color-accent-soft: #3ddc9720;
   --color-danger: #f87171;
+  --color-warn: #fde047;
   --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
 
@@ -28,6 +30,12 @@
   textarea,
   select {
     font-size: 16px;
+  }
+  a,
+  button,
+  summary,
+  label {
+    touch-action: manipulation;
   }
   :focus-visible {
     @apply outline-2 outline-offset-2 outline-accent;

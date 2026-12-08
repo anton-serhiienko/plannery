@@ -1,7 +1,10 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { createContext, useContext, type ReactNode } from 'react';
 import { useFormStatus } from 'react-dom';
+
+/** Pending state of forms submitted via onSubmit (useFormStatus only sees `<form action>`). */
+export const FormPendingContext = createContext(false);
 
 const VARIANTS = {
   primary: 'bg-accent text-accent-fg hover:brightness-110',
@@ -11,21 +14,24 @@ const VARIANTS = {
 
 export function SubmitButton({
   children,
+  pendingLabel = 'Сохраняю…',
   variant = 'primary',
   className = '',
 }: {
   children: ReactNode;
+  pendingLabel?: string;
   variant?: keyof typeof VARIANTS;
   className?: string;
 }) {
-  const { pending } = useFormStatus();
+  const { pending: actionPending } = useFormStatus();
+  const pending = useContext(FormPendingContext) || actionPending;
   return (
     <button
       type="submit"
       disabled={pending}
       className={`inline-flex h-11 items-center justify-center rounded-xl px-4 text-sm font-semibold transition disabled:opacity-60 ${VARIANTS[variant]} ${className}`}
     >
-      {pending ? 'Сохраняю…' : children}
+      {pending ? pendingLabel : children}
     </button>
   );
 }

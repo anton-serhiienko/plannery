@@ -21,7 +21,8 @@ export function TaskFields({ title = '', durationMin = null, scheduleDays = [1, 
           defaultValue={title}
           required
           maxLength={200}
-          placeholder="Испанский"
+          autoComplete="off"
+          placeholder="Испанский…"
           className={inputClass}
         />
       </div>

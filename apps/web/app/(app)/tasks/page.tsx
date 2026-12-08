@@ -23,7 +23,7 @@ export default async function TasksPage() {
       <header className="flex items-center justify-between pt-6 pb-4">
         <h1 className="text-2xl font-bold">Задачи</h1>
         <form action={signOutAction}>
-          <button type="submit" className="text-sm text-muted hover:text-fg">
+          <button type="submit" className="-mr-2 min-h-11 px-2 text-sm text-muted hover:text-fg">
             Выйти
           </button>
         </form>
@@ -43,7 +43,7 @@ export default async function TasksPage() {
               className={`${cardClass} block p-4 hover:border-faint ${t.is_active ? '' : 'opacity-60'}`}
             >
               <div className="flex items-baseline justify-between gap-2">
-                <span className="font-semibold">{t.title}</span>
+                <span className="min-w-0 font-semibold wrap-anywhere">{t.title}</span>
                 <span className="shrink-0 text-xs text-muted">
                   {t.is_active ? scheduleLabel(t.schedule_days) : 'Выключена'}
                   {t.duration_min ? ` · ${t.duration_min} мин` : ''}
@@ -71,7 +71,7 @@ export default async function TasksPage() {
         <summary className="cursor-pointer font-medium">Новая задача</summary>
         <ActionForm action={createTaskAction} className="mt-4 space-y-4">
           <TaskFields />
-          <SubmitButton>Создать</SubmitButton>
+          <SubmitButton pendingLabel="Создаю…">Создать</SubmitButton>
         </ActionForm>
       </details>
     </>

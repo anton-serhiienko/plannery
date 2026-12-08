@@ -1,7 +1,7 @@
 'use client';
 
 import type { PlanStep } from '@plannery/db';
-import { useState, useTransition } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
 import type { ActionState } from '@/lib/errors';
 import { inputClass } from './ui';
 
@@ -9,6 +9,8 @@ type StepAction = (prev: ActionState, formData: FormData) => Promise<ActionState
 
 const DONE_VISIBLE = 2;
 const PENDING_VISIBLE = 10;
+
+const textButtonClass = 'min-h-11 text-sm text-muted hover:text-fg';
 
 /** Plan steps with the current one highlighted; long plans are folded. */
 export function StepList({ steps, currentId, onOp }: { steps: PlanStep[]; currentId: string | null; onOp: StepAction }) {
@@ -22,7 +24,7 @@ export function StepList({ steps, currentId, onOp }: { steps: PlanStep[]; curren
   return (
     <div>
       {hiddenBefore > 0 ? (
-        <button type="button" onClick={() => setExpanded(true)} className="mb-2 text-sm text-muted hover:text-fg">
+        <button type="button" onClick={() => setExpanded(true)} className={`mb-1 ${textButtonClass}`}>
           Показать {hiddenBefore} предыдущих
         </button>
       ) : null}
@@ -39,11 +41,11 @@ export function StepList({ steps, currentId, onOp }: { steps: PlanStep[]; curren
         ))}
       </ol>
       {hiddenAfter > 0 ? (
-        <button type="button" onClick={() => setExpanded(true)} className="mt-2 text-sm text-muted hover:text-fg">
+        <button type="button" onClick={() => setExpanded(true)} className={`mt-1 ${textButtonClass}`}>
           Показать ещё {hiddenAfter}
         </button>
       ) : expanded && steps.length > DONE_VISIBLE + PENDING_VISIBLE ? (
-        <button type="button" onClick={() => setExpanded(false)} className="mt-2 text-sm text-muted hover:text-fg">
+        <button type="button" onClick={() => setExpanded(false)} className={`mt-1 ${textButtonClass}`}>
           Свернуть
         </button>
       ) : null}
@@ -67,6 +69,14 @@ function StepRow({
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const actionsRef = useRef<HTMLElement>(null);
+  const wasEditing = useRef(false);
+
+  // Leaving the editor unmounts the focused textarea: return focus to the row's actions.
+  useEffect(() => {
+    if (wasEditing.current && !editing) actionsRef.current?.focus();
+    wasEditing.current = editing;
+  }, [editing]);
 
   function run(fields: Record<string, string>, after?: () => void) {
     const fd = new FormData();
@@ -106,6 +116,7 @@ function StepRow({
                 run({ op: 'update', description: String(value ?? '') }, () => setEditing(false));
               }}
             >
+              {/* autoFocus: the user just pressed "Изменить". */}
               <textarea
                 name="description"
                 defaultValue={step.description}
@@ -116,42 +127,67 @@ function StepRow({
                 className={`${inputClass} text-sm`}
               />
               <div className="mt-2 flex gap-2">
-                <button type="submit" className="h-9 rounded-lg bg-accent px-3 text-sm font-semibold text-accent-fg">
-                  Сохранить
+                <button
+                  type="submit"
+                  disabled={pending}
+                  className="h-11 rounded-lg bg-accent px-4 text-sm font-semibold text-accent-fg disabled:opacity-60"
+                >
+                  {pending ? 'Сохраняю…' : 'Сохранить'}
                 </button>
-                <button type="button" onClick={() => setEditing(false)} className="h-9 px-3 text-sm text-muted">
+                <button type="button" onClick={() => setEditing(false)} className="h-11 px-3 text-sm text-muted">
                   Отмена
                 </button>
               </div>
             </form>
           ) : (
-            <p className={`text-sm leading-snug ${tone}`}>
+            <p className={`text-sm leading-snug wrap-break-word ${tone}`}>
               {isCurrent ? <span className="mr-1 text-xs font-semibold text-accent">Сейчас ·</span> : null}
               {step.description}
             </p>
           )}
 
           {editing ? null : (
-            <details className="group mt-1">
-              <summary className="cursor-pointer list-none text-xs text-faint hover:text-muted">Действия</summary>
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                <MenuButton onClick={() => setEditing(true)}>Изменить</MenuButton>
+            <details className="group">
+              <summary
+                ref={actionsRef}
+                className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 text-xs text-faint hover:text-muted [&::-webkit-details-marker]:hidden"
+              >
+                Действия
+                <span aria-hidden="true" className="transition-transform group-open:rotate-180">
+                  ▾
+                </span>
+              </summary>
+              <div className="flex flex-wrap gap-1.5 pb-1">
+                <MenuButton disabled={pending} onClick={() => setEditing(true)}>
+                  Изменить
+                </MenuButton>
                 {step.status === 'pending' ? (
-                  <MenuButton onClick={() => run({ op: 'status', status: 'skipped' })}>Пропустить</MenuButton>
+                  <MenuButton disabled={pending} onClick={() => run({ op: 'status', status: 'skipped' })}>
+                    Пропустить
+                  </MenuButton>
                 ) : (
-                  <MenuButton onClick={() => run({ op: 'status', status: 'pending' })}>Вернуть в план</MenuButton>
+                  <MenuButton disabled={pending} onClick={() => run({ op: 'status', status: 'pending' })}>
+                    Вернуть в план
+                  </MenuButton>
                 )}
                 {step.status !== 'done' ? (
-                  <MenuButton onClick={() => run({ op: 'status', status: 'done' })}>Выполнен</MenuButton>
+                  <MenuButton disabled={pending} onClick={() => run({ op: 'status', status: 'done' })}>
+                    Выполнен
+                  </MenuButton>
                 ) : null}
                 {isFirst ? null : (
-                  <MenuButton onClick={() => run({ op: 'move', to: String(step.position - 1) })}>Выше</MenuButton>
+                  <MenuButton disabled={pending} onClick={() => run({ op: 'move', to: String(step.position - 1) })}>
+                    Выше
+                  </MenuButton>
                 )}
                 {isLast ? null : (
-                  <MenuButton onClick={() => run({ op: 'move', to: String(step.position + 1) })}>Ниже</MenuButton>
+                  <MenuButton disabled={pending} onClick={() => run({ op: 'move', to: String(step.position + 1) })}>
+                    Ниже
+                  </MenuButton>
                 )}
                 <MenuButton
                   danger
+                  disabled={pending}
                   onClick={() => {
                     if (confirm(`Удалить шаг ${step.position}?`)) run({ op: 'delete' });
                   }}
@@ -172,12 +208,23 @@ function StepRow({
   );
 }
 
-function MenuButton({ children, onClick, danger }: { children: string; onClick: () => void; danger?: boolean }) {
+function MenuButton({
+  children,
+  onClick,
+  danger,
+  disabled,
+}: {
+  children: string;
+  onClick: () => void;
+  danger?: boolean;
+  disabled: boolean;
+}) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className={`h-8 rounded-lg px-2.5 text-xs ${danger ? 'text-danger hover:bg-danger/10' : 'bg-surface-2 text-muted hover:text-fg'}`}
+      disabled={disabled}
+      className={`h-11 rounded-lg px-3 text-sm disabled:opacity-60 ${danger ? 'text-danger hover:bg-danger/10' : 'bg-surface-2 text-muted hover:text-fg'}`}
     >
       {children}
     </button>

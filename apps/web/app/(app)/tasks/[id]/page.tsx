@@ -54,10 +54,10 @@ export default async function TaskPage({ params }: Params) {
   return (
     <>
       <header className="pt-6 pb-4">
-        <Link href="/tasks" className="text-sm text-muted hover:text-fg">
+        <Link href="/tasks" className="-ml-2 inline-flex min-h-11 items-center px-2 text-sm text-muted hover:text-fg">
           ‹ Задачи
         </Link>
-        <h1 className="mt-2 text-2xl font-bold">{task.title}</h1>
+        <h1 className="text-2xl font-bold wrap-anywhere">{task.title}</h1>
         <p className="text-sm text-muted">
           {scheduleLabel(task.schedule_days)}
           {task.duration_min ? ` · ${task.duration_min} мин` : ''}
@@ -91,11 +91,12 @@ export default async function TaskPage({ params }: Params) {
                 name="description"
                 required
                 maxLength={2000}
-                placeholder="Новый шаг в конец плана"
+                placeholder="Новый шаг в конец плана…"
+                autoComplete="off"
                 aria-label="Новый шаг"
                 className={inputClass}
               />
-              <SubmitButton variant="secondary" className="shrink-0">
+              <SubmitButton variant="secondary" className="shrink-0" pendingLabel="Добавляю…">
                 Добавить
               </SubmitButton>
             </ActionForm>
@@ -129,7 +130,7 @@ export default async function TaskPage({ params }: Params) {
                   className={inputClass}
                 />
               </div>
-              <SubmitButton>Создать план</SubmitButton>
+              <SubmitButton pendingLabel="Создаю…">Создать план</SubmitButton>
             </ActionForm>
           </div>
         )}
@@ -145,18 +146,16 @@ export default async function TaskPage({ params }: Params) {
           <ul className="space-y-1.5">
             {progress.recent.map((d) => (
               <li key={d.date} className="flex gap-3 rounded-xl bg-surface px-3 py-2.5">
-                <span
-                  aria-label={d.done ? 'выполнено' : 'не выполнено'}
-                  className={`mt-0.5 text-sm ${d.done ? 'text-accent' : 'text-faint'}`}
-                >
+                <span aria-hidden="true" className={`mt-0.5 text-sm ${d.done ? 'text-accent' : 'text-faint'}`}>
                   {d.done ? '✓' : '·'}
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="text-xs text-faint">
                     {relativeDayLabel(d.date, today) ?? formatDayShort(d.date, today)}
+                    <span className="sr-only">{d.done ? ', выполнено' : ', не выполнено'}</span>
                   </p>
-                  <p className={`text-sm ${d.done ? '' : 'text-muted'}`}>{d.description}</p>
-                  {d.note ? <p className="mt-1 text-sm text-muted italic">{d.note}</p> : null}
+                  <p className={`text-sm wrap-break-word ${d.done ? '' : 'text-muted'}`}>{d.description}</p>
+                  {d.note ? <p className="mt-1 text-sm text-muted italic wrap-break-word">{d.note}</p> : null}
                 </div>
               </li>
             ))}

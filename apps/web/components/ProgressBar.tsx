@@ -1,5 +1,7 @@
 export function ProgressBar({ done, total, className = '' }: { done: number; total: number; className?: string }) {
-  const percent = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
+  // Every step skipped: nothing to measure.
+  if (total <= 0) return null;
+  const percent = Math.min(100, Math.round((done / total) * 100));
   return (
     <div className={className}>
       <div
@@ -12,7 +14,7 @@ export function ProgressBar({ done, total, className = '' }: { done: number; tot
       >
         <div className="h-full rounded-full bg-accent" style={{ width: `${percent}%` }} />
       </div>
-      <p className="mt-1 text-xs text-faint">
+      <p className="mt-1 text-xs text-faint tabular-nums">
         {done} из {total} · {percent}%
       </p>
     </div>

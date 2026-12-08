@@ -89,7 +89,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                   href={`/tasks/${t.id}`}
                   className={`${cardClass} flex items-center justify-between px-4 py-3 hover:border-faint`}
                 >
-                  <span>{t.title}</span>
+                  <span className="min-w-0 wrap-anywhere">{t.title}</span>
                   <span className="text-sm text-muted">
                     с {formatDayShort(t.plan?.starts_on ?? day, today)}
                   </span>

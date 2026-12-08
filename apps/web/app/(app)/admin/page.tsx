@@ -1,4 +1,4 @@
-import { adminListOAuthClients, adminListUsers } from '@plannery/db';
+import { adminListOAuthClients, adminListUsers, getUserTimezone } from '@plannery/db';
 import type { Metadata } from 'next';
 import { adminSetClientStatusAction, adminSetUserStatusAction } from '@/app/actions';
 import { StatusButtons } from '@/components/StatusButtons';
@@ -24,11 +24,21 @@ function hosts(redirectUris: string): string {
   ].join(', ');
 }
 
-const dateFmt = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-
 export default async function AdminPage() {
   const { supabase, userId } = await requireAdmin();
-  const [users, clients] = await Promise.all([adminListUsers(supabase), adminListOAuthClients(supabase)]);
+  const [users, clients, timezone] = await Promise.all([
+    adminListUsers(supabase),
+    adminListOAuthClients(supabase),
+    getUserTimezone(supabase, userId),
+  ]);
+  // The server runs in UTC: show times in the admin's own timezone.
+  const dateFmt = new Intl.DateTimeFormat('ru-RU', {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: timezone,
+  });
 
   return (
     <>
