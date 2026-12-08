@@ -3,6 +3,9 @@ import type { NextConfig } from 'next';
 const nextConfig: NextConfig = {
   // Workspace package shipped as TypeScript source.
   transpilePackages: ['@plannery/db'],
+  // `next dev` would otherwise (re)write apps/web/AGENTS.md; the rules live in CLAUDE.md.
+  agentRules: false,
+  experimental: { agentUpgrade: false },
   async headers() {
     return [
       {
