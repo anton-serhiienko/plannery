@@ -144,9 +144,13 @@ describe('MCP tools', () => {
   });
 
   it('updates and deactivates a task, returning before/after', async () => {
-    const r = await call('update_task', { task: 'Испанский', duration_min: 30, schedule: [1, 3, 5] });
-    expect(r.json.before.duration_min).toBe(20);
-    expect(r.json.after).toMatchObject({ duration_min: 30, schedule: [1, 3, 5] });
+    const r = await call('update_task', { task: 'Испанский', duration_min: 30, limit_min: 90, schedule: [1, 3, 5] });
+    expect(r.json.before).toMatchObject({ duration_min: 20, limit_min: null });
+    expect(r.json.after).toMatchObject({ duration_min: 30, limit_min: 90, schedule: [1, 3, 5] });
+    const today = await call('get_today');
+    expect(today.json.tasks[0]).toMatchObject({ limit_min: 90, spent_min: 0, timer_running: false });
+    const cleared = await call('update_task', { task: 'Испанский', limit_min: null });
+    expect(cleared.json.after.limit_min).toBeNull();
 
     await call('update_task', { task: 'Испанский', is_active: false });
     expect((await call('list_tasks')).json.tasks).toEqual([]);

@@ -41,6 +41,17 @@ export function registerDayTools(server: McpServer, deps: ToolDeps): void {
             task_id: i.task_id,
             title: i.title,
             duration_min: i.duration_min,
+            ...(i.limit_min !== null
+              ? {
+                  limit_min: i.limit_min,
+                  spent_min: Math.floor(
+                    (i.timer_elapsed_sec +
+                      (i.timer_started_at ? Math.max(0, Date.now() - Date.parse(i.timer_started_at)) / 1000 : 0)) /
+                      60,
+                  ),
+                  timer_running: i.timer_started_at !== null,
+                }
+              : {}),
             description: i.description,
             step: i.step_position === null ? null : `${i.step_position} of ${i.steps_total}`,
             done: i.done,

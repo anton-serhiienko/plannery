@@ -58,6 +58,11 @@ pnpm db:backup                         # дамп облачной БД в backu
 - `apps/mcp/.dev.vars`;
 - `supabase/signing_keys.json`: `echo '[]' > supabase/signing_keys.json && pnpm exec supabase gen signing-key --algorithm ES256 --append`.
 
+Push локально (необязательно): `pnpm --filter @plannery/mcp vapid` → `VAPID_PRIVATE_KEY` в `.dev.vars`
+(+ `PUSH_HOOK_SECRET`), `NEXT_PUBLIC_VAPID_PUBLIC_KEY` в `apps/web/.env.local`. Затем в локальный Vault:
+`select vault.create_secret('http://host.docker.internal:8787/internal/push', 'push_hook_url')` и
+`select vault.create_secret('<тот же секрет>', 'push_hook_secret')`. `pnpm db:reset` их стирает.
+
 ## Как вносить изменения
 
 ### Схема БД
@@ -123,8 +128,14 @@ git push origin main                                # Vercel деплоит ве
 ```
 - **Supabase project ref:** `puiobwxhdgkvxxxfrmai`. GitHub-интеграция Supabase **не** применяет
   миграции: делай это сам.
-- **Worker:** `https://plannery-mcp.plannery-mcp.workers.dev`, секретов нет (`wrangler secret list`
-  пуст). Не добавляй secret-ключ Supabase обратно без явной просьбы.
+- **Worker:** `https://plannery-mcp.plannery-mcp.workers.dev`. Секреты только для push:
+  `VAPID_PRIVATE_KEY` и `PUSH_HOOK_SECRET` (`wrangler secret put`). Не добавляй secret-ключ Supabase
+  обратно без явной просьбы.
+- **Push в облаке:** секреты Vault `push_hook_url` (`https://…workers.dev/internal/push`) и
+  `push_hook_secret` задаются один раз вручную (`select vault.create_secret(...)` через
+  `supabase db query --remote`), не миграцией. Публичный VAPID-ключ — env Vercel
+  `NEXT_PUBLIC_VAPID_PUBLIC_KEY` (нужен новый деплой веба). Секреты не выводи в чат: передавай через
+  переменные shell или файл в scratchpad.
 - **Действия в проде** (`db push --remote`, деплой, запись данных) подтверждай у пользователя, если он
   не попросил явно. Читать прод можно: `pnpm exec supabase db query --remote --read-only "..."`.
 
@@ -184,8 +195,20 @@ git push origin main                                # Vercel деплоит ве
 - **Vercel официально поддерживает pnpm ≤ 10.** Работает через `ENABLE_EXPERIMENTAL_COREPACK=1` и
   `packageManager`. Lockfile v9.
 
+- **`pnpm add`/`remove`** однажды оставил `node_modules` без `tslib` (lockfile при этом верный): тесты
+  падали с `Cannot find module 'tslib'`. Лечится `pnpm install --force`.
+- **Типы Workers для WebCrypto:** у ECDH поле называется `$public` (ошибка генератора), а рантайм
+  читает `public`. См. `ecdh()` в `apps/mcp/src/webpush.ts`; `generateKey`/`exportKey` возвращают
+  объединения, нужны приведения.
+- **Тесты уведомлений при настроенном локальном Vault:** cron в это время шлёт настоящие напоминания и
+  может «забрать» сообщение у теста вечернего окна (17:00–20:00 UTC). Если мешает — удали секреты из
+  `vault.secrets`.
+- **Пояса-синонимы:** браузер может вернуть `Europe/Kiev`, а в базе `Europe/Kyiv`. Сравнивай через
+  `Intl.DateTimeFormat(...).resolvedOptions().timeZone`.
+
 ## Идеи на будущее (не сделано)
 
-- **Настройка часового пояса в UI** (сейчас только в базе).
+- **Отключать push при «Выйти»** (сейчас подписка остаётся за аккаунтом до входа другого
+  пользователя и открытия «Настроек»).
 - **Вход через Google** (отложен: проверить вход в установленном PWA на iOS).
 - **Свой SMTP** (Resend) для подтверждения email и CAPTCHA на регистрацию.

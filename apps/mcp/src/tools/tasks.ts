@@ -21,6 +21,7 @@ export function presentTask(task: TaskWithPlan, includeSteps: boolean) {
     id: task.id,
     title: task.title,
     duration_min: task.duration_min,
+    limit_min: task.limit_min,
     schedule: task.schedule,
     is_active: task.is_active,
     goal: task.plan?.goal ?? null,
@@ -73,19 +74,23 @@ export function registerTaskTools(server: McpServer, deps: ToolDeps): void {
       title: 'Create task',
       description:
         'Create a new recurring task (e.g. "Испанский", 20 min, daily). It starts without a plan; ' +
-        'add one with set_plan. Check list_tasks first so you do not create a duplicate.',
+        'add one with set_plan. Check list_tasks first so you do not create a duplicate. ' +
+        'limit_min is an optional daily cap ("no more than 1.5 h a day" = 90): the user runs a timer in ' +
+        'the app and gets a "take a break" push when it is reached.',
       inputSchema: z.object({
         title: taskTitleSchema.describe('Short task name in the user\'s language.'),
         duration_min: durationSchema.optional().describe('Planned minutes per day.'),
+        limit_min: durationSchema.optional().describe('Daily time cap in minutes (optional).'),
         schedule: scheduleInput.default('daily'),
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
-    ({ title, duration_min, schedule }) =>
+    ({ title, duration_min, limit_min, schedule }) =>
       safely(async () => {
         const task = await createTask(deps.client, deps.userId, {
           title,
           duration_min: duration_min ?? null,
+          limit_min: limit_min ?? null,
           schedule,
         });
         return jsonResult({ created: presentTask(task, false) });
@@ -97,12 +102,13 @@ export function registerTaskTools(server: McpServer, deps: ToolDeps): void {
     {
       title: 'Update task',
       description:
-        'Change a task\'s title, duration or schedule, or deactivate it (is_active: false) to hide it from ' +
+        'Change a task\'s title, duration, daily time limit or schedule, or deactivate it (is_active: false) to hide it from ' +
         'the daily list while keeping its plan and history. Returns the values before and after.',
       inputSchema: z.object({
         task: taskRefSchema,
         title: taskTitleSchema.optional(),
         duration_min: durationSchema.nullable().optional().describe('Minutes per day; null clears it.'),
+        limit_min: durationSchema.nullable().optional().describe('Daily time cap in minutes; null removes it.'),
         schedule: scheduleInput.optional(),
         is_active: z.boolean().optional().describe('false = deactivate, true = reactivate.'),
       }),
@@ -114,6 +120,7 @@ export function registerTaskTools(server: McpServer, deps: ToolDeps): void {
         const input: Parameters<typeof updateTask>[3] = {};
         if (patch.title !== undefined) input.title = patch.title;
         if (patch.duration_min !== undefined) input.duration_min = patch.duration_min;
+        if (patch.limit_min !== undefined) input.limit_min = patch.limit_min;
         if (patch.schedule !== undefined) input.schedule = patch.schedule;
         if (patch.is_active !== undefined) input.is_active = patch.is_active;
         const { before, after } = await updateTask(deps.client, deps.userId, taskId, input);

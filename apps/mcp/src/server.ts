@@ -17,6 +17,8 @@ Typical flows:
   with the user -> set_plan (with starts_on if the user wants to begin later). One step per session.
 - "Start the plan next Monday" / "postpone" -> update_plan(starts_on).
 - "Adjust the plan" -> get_progress and list_tasks(include_steps) -> update_plan_steps.
+- "No more than 1.5 h of Spanish a day" -> update_task(limit_min: 90). The user starts a timer in the app
+  and gets a push when the limit is reached; get_today shows spent_min.
 Tasks can be referenced by id or exact title. set_plan over an existing plan and step deletions are
 destructive: confirm with the user first and report what was replaced.`;
 

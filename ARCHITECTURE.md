@@ -26,18 +26,20 @@ flowchart LR
   end
 
   subgraph Cloudflare["Cloudflare Workers"]
-    MCP["apps/mcp<br/>MCP-сервер, Streamable HTTP<br/>/mcp + OAuth metadata"]
+    MCP["apps/mcp<br/>MCP-сервер, Streamable HTTP<br/>/mcp + OAuth metadata<br/>/internal/push"]
   end
 
   subgraph Vercel
-    Web["apps/web<br/>Next.js 16 PWA<br/>Сегодня / Задачи / Админ / Согласие OAuth"]
+    Web["apps/web<br/>Next.js 16 PWA<br/>Сегодня / Задачи / Настройки / Админ / Согласие OAuth"]
   end
 
   subgraph Supabase
     Auth["Supabase Auth<br/>сессии + OAuth 2.1 server (DCR)"]
     API["PostgREST (Data API)"]
-    DB[("Postgres<br/>таблицы + RLS + RPC")]
+    DB[("Postgres<br/>таблицы + RLS + RPC<br/>pg_cron + pg_net")]
   end
+
+  PushSvc["Push-сервисы браузеров<br/>FCM / Mozilla / Apple / WNS"]
 
   Claude -- "MCP + Bearer token" --> MCP
   GPT -. "MCP + Bearer token" .-> MCP
@@ -49,13 +51,16 @@ flowchart LR
   MCP -- "токен пользователя + publishable key" --> API
   MCP -- "JWKS: проверка токена" --> Auth
   API --> DB
+  DB -- "cron раз в минуту: pg_net POST + секрет" --> MCP
+  MCP -- "Web Push (VAPID, aes128gcm)" --> PushSvc
+  PushSvc -. "уведомление" .-> Phone
 ```
 
 | Компонент | Где | Что делает |
 |---|---|---|
 | `supabase/` | Supabase (Postgres 17) | Схема, RLS, RPC-функции, seed для локальной разработки |
 | `packages/db` | библиотека | Сгенерированные типы, чистая логика (даты, расписание, текущий шаг, серия), repo-функции, zod-схемы. Общая для `apps/mcp` и `apps/web` |
-| `apps/mcp` | Cloudflare Worker `plannery-mcp` | MCP-сервер: 9 инструментов; защищён OAuth-токенами Supabase |
+| `apps/mcp` | Cloudflare Worker `plannery-mcp` | MCP-сервер: 9 инструментов; защищён OAuth-токенами Supabase. Плюс `POST /internal/push`: шифрует и отправляет push-уведомления по запросу cron из базы |
 | `apps/web` | Vercel (Root Directory `apps/web`) | PWA: экраны пользователя, админка, страница согласия OAuth |
 
 ## Структура репозитория
@@ -99,12 +104,16 @@ erDiagram
   tasks ||--o{ day_entries : "одна на дату"
   plan_steps ||--o{ day_entries : "nullable, ON DELETE SET NULL"
   auth_oauth_clients ||--o| oauth_client_approvals : "решение админа"
+  auth_users ||--o{ push_subscriptions : "одна на устройство"
+  auth_users ||--o| notification_settings : "0..1 (нет строки = по умолчанию)"
 
   profiles { uuid user_id PK; text timezone; approval_status status; bool is_admin }
-  tasks { uuid id PK; uuid user_id; text title; int duration_min; smallint_arr schedule_days; bool is_active }
+  tasks { uuid id PK; uuid user_id; text title; int duration_min; int limit_min; smallint_arr schedule_days; bool is_active }
   plans { uuid id PK; uuid task_id UK; text goal; date starts_on }
   plan_steps { uuid id PK; uuid plan_id; int position; text description; step_status status; timestamptz done_at }
-  day_entries { uuid id PK; uuid task_id; date date; uuid plan_step_id; text description_snapshot; bool done; text note }
+  day_entries { uuid id PK; uuid task_id; date date; uuid plan_step_id; text description_snapshot; bool done; text note; timestamptz timer_started_at; int timer_elapsed_sec; timestamptz timer_notified_at }
+  push_subscriptions { uuid id PK; uuid user_id; text endpoint UK; text p256dh; text auth }
+  notification_settings { uuid user_id PK; bool daily_enabled; time daily_time; date last_daily_sent_on; timestamptz test_requested_at }
   oauth_client_approvals { uuid client_id PK; approval_status status; uuid decided_by }
 ```
 
@@ -145,6 +154,46 @@ erDiagram
 9. **`set_plan` и `apply_step_ops`.** Изменения атомарны. Ответ содержит, что именно было заменено
    или удалено: это требование к деструктивным операциям.
 
+## Уведомления и лимит времени
+
+Миграция `*_notifications.sql`. Правила, что и когда отправлять, живут в SQL, как и логика дня.
+
+```mermaid
+sequenceDiagram
+  participant C as pg_cron (каждую минуту)
+  participant D as private.dispatch_pushes()
+  participant W as Worker /internal/push
+  participant P as Push-сервис браузера
+  C->>D: select private.dispatch_pushes()
+  D->>D: ответы прошлых запросов: удалить подписки из gone
+  D->>D: collect_due_pushes(now()): выбрать и сразу пометить отправленным
+  D->>W: pg_net POST {messages} (пачки по 40), Bearer push_hook_secret
+  W->>P: VAPID JWT + шифрование RFC 8291 (aes128gcm)
+  P-->>W: 201 / 404, 410 (подписка умерла)
+  W-->>D: {sent, failed, gone}
+```
+
+- **Вечернее напоминание:** раз в день в окне `[daily_time, daily_time + 3 ч)` по `profiles.timezone`
+  (по умолчанию 17:00), только если из задач дня что-то не выполнено. Перечисляет до трёх названий.
+- **Лимит времени:** `tasks.limit_min` — необязательный потолок минут в день. Таймер (`start_timer` /
+  `stop_timer`) копит время в `day_entries.timer_elapsed_sec`; запусков за день может быть несколько.
+  Когда время дошло до лимита, приходит одно уведомление «пора передохнуть». Отметка дня
+  (`done = true`) останавливает таймер триггером. Таймер есть только у сегодняшнего дня.
+- **Тест:** `request_test_push()` ставит отметку, следующий запуск cron шлёт тест на все устройства.
+- **Дубли исключены:** `collect_due_pushes` помечает отправленное в той же транзакции и берёт
+  advisory lock. Если Worker не ответил, сообщение теряется (а не повторяется): для напоминаний это
+  приемлемо.
+- **Без настройки ничего не происходит:** URL Worker'а и секрет лежат в Vault (`push_hook_url`,
+  `push_hook_secret`), их задают вручную, не миграцией. Пока их нет, `dispatch_pushes` ничего не
+  собирает и не помечает.
+- **Подписка** сохраняется только из обычной сессии приложения (`save_push_subscription`,
+  `security definer`): OAuth-приложение подписаться не может. Endpoint уникален: при входе другим
+  аккаунтом на том же устройстве подписка переходит к нему. Прямой записи в таблицу нет.
+- **Worker шлёт только на хосты push-сервисов** (FCM, Mozilla, Apple, WNS), поэтому подписка с чужим
+  URL не превращает его в открытый ретранслятор.
+- **iOS:** push работает только в установленном PWA (iOS 16.4+), разрешение запрашивается по нажатию.
+- **Workers Free:** не больше 50 исходящих запросов на вызов, поэтому база шлёт пачки по 40.
+
 ## Доступ и безопасность
 
 ### Роли
@@ -155,6 +204,7 @@ erDiagram
 | OAuth-приложение (Claude) | OAuth access token (JWT с `client_id`) + publishable key | данные владельца токена, если и пользователь, и приложение одобрены |
 | Админ | своя сессия в PWA (не через OAuth-токен) | + админ-функции `admin_*` |
 | `service_role` | secret key | всё (RLS обходится). **В проде не используется**: только тесты и локальный seed |
+| cron (`postgres`) | внутри базы | `private.dispatch_pushes()`: собирает уведомления всех пользователей. Наружу ходит только в Worker |
 
 ### Шлагбаум в RLS
 
@@ -178,7 +228,8 @@ user_id = (select auth.uid()) and (select private.request_allowed())
 - **Админ-функции** (`admin_list_users`, `admin_set_user_status`, `admin_list_oauth_clients`,
   `admin_set_oauth_client_status`) — `security definer` с проверкой `private.is_admin()`. Она ложна для
   OAuth-токенов. Сменить свой статус или назначить второго админа нельзя.
-- **Пользователь может менять в `profiles` только `timezone`** (column-level grant).
+- **Пользователь может менять в `profiles` только `timezone`** (column-level grant), в
+  `notification_settings` — только `daily_enabled`, `daily_time`, `test_requested_at`.
 
 ### Регистрация
 
@@ -239,7 +290,9 @@ sequenceDiagram
   версии протокола.
 - **Данные пользователя:** фабрика получает `authInfo` (токен + `extra.userId`) и создаёт клиента
   `createUserTokenClient(url, publishableKey, token)`.
-- **Секретов в Worker'е нет.** `SUPABASE_URL` и `SUPABASE_PUBLISHABLE_KEY` лежат в `wrangler.jsonc`.
+- **Секреты Worker'а — только для push:** `VAPID_PRIVATE_KEY` (JWK) и `PUSH_HOOK_SECRET` (тот же, что
+  `push_hook_secret` в Vault). Без них `/internal/push` отвечает 404. Секретного ключа Supabase у
+  Worker'а нет: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` и `VAPID_SUBJECT` лежат в `wrangler.jsonc`.
   Переходный режим `/mcp/<secret>` (`MCP_PATH_SECRET` + `SUPABASE_SECRET_KEY` + `OWNER_USER_ID`) в коде
   остался, но в проде выключен.
 - **Логи вызовов** (`invocation_logs`) выключены. Это наследие режима с секретом в URL, оставлено
@@ -248,9 +301,9 @@ sequenceDiagram
 | Инструмент | Тип | Назначение |
 |---|---|---|
 | `list_tasks` | read | Задачи с целью, прогрессом, текущим шагом; `include_steps` — все шаги с id |
-| `get_today` | read | Задачи на дату с описанием дня; `upcoming` — планы, стартующие позже |
+| `get_today` | read | Задачи на дату с описанием дня; для задач с лимитом — `limit_min`, `spent_min`, `timer_running`; `upcoming` — планы, стартующие позже |
 | `get_progress` | read | Шаги X из N, серия, дата старта, последние дни с заметками |
-| `create_task` | write | Новая задача (название, минуты, расписание) |
+| `create_task` | write | Новая задача (название, минуты, лимит, расписание) |
 | `update_task` | write | Изменение или деактивация; возвращает before/after. Удаления через MCP нет |
 | `set_plan` | **destructive** | Создать или **заменить** план (+ `starts_on`); возвращает заменённое |
 | `update_plan_steps` | **destructive** | insert / update / delete / move шагов атомарно; возвращает удалённое |
@@ -272,6 +325,7 @@ sequenceDiagram
   - `/` — «Сегодня» с выбором дня `?date=`;
   - `/tasks` — список и создание задач;
   - `/tasks/[id]` — план, шаги, история, настройки;
+  - `/settings` — уведомления на этом устройстве, «Тест», время напоминания, часовой пояс;
   - `/admin` — одобрение пользователей и приложений;
   - `/login`, `/signup`, `/pending`, `/oauth/consent`.
 - **Отметка дня** переключается оптимистично (`useOptimistic`). Заметка сохраняется при потере
@@ -280,15 +334,18 @@ sequenceDiagram
   - `app/manifest.ts`;
   - иконки, отрендеренные из SVG (`scripts/generate-icons.mjs`), включая maskable и apple-touch-icon;
   - `public/sw.js` без офлайн-кэша: данные всегда свежие из Supabase;
-  - SW регистрируется только в production.
+  - SW регистрируется в production при загрузке, а также при включении уведомлений (и в dev);
+  - SW показывает push (`{title, body, tag, url}`) и по нажатию открывает приложение.
+- **Таймер** на карточке дня (только сегодня, только с `limit_min`): оптимистичный старт/стоп,
+  счёт раз в 15 секунд на клиенте; уведомление шлёт сервер, даже если приложение закрыто.
 
 ## Интеграции и окружения
 
 | Сервис | Что настроено | Как обновляется |
 |---|---|---|
 | Supabase (`puiobwxhdgkvxxxfrmai`, eu-west-1, Free) | Миграции; Auth: ES256, OAuth Server + DCR, signup on, confirm email off, Site URL = PWA | `pnpm exec supabase db push --remote` **вручную**. GitHub-интеграция подключена, но не деплоит |
-| Cloudflare Workers (`plannery-mcp`, Free) | `https://plannery-mcp.plannery-mcp.workers.dev/mcp` | `pnpm --filter @plannery/mcp deploy` вручную |
-| Vercel (Hobby) | Root `apps/web`; env `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `ENABLE_EXPERIMENTAL_COREPACK=1` | автоматически при push в `main` |
+| Cloudflare Workers (`plannery-mcp`, Free) | `https://plannery-mcp.plannery-mcp.workers.dev/mcp`; секреты `VAPID_PRIVATE_KEY`, `PUSH_HOOK_SECRET` | `pnpm --filter @plannery/mcp deploy` вручную |
+| Vercel (Hobby) | Root `apps/web`; env `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `ENABLE_EXPERIMENTAL_COREPACK=1` | автоматически при push в `main` |
 | GitHub (`anton-serhiienko/plannery`, публичный) | ветка `main`; Actions: `ci.yml` (проверки), `backup.yml` (зашифрованный дамп + пинг против паузы; расписание пока выключено) | секреты `SUPABASE_DB_URL`, `BACKUP_PASSPHRASE` |
 | Claude | custom connector, OAuth (DCR), приложение «Claude» одобрено | переподключение в Customize → Connectors |
 
@@ -300,16 +357,17 @@ sequenceDiagram
 - Supabase ставит проект на паузу после 7 дней без активности. Ежедневный `backup.yml` будет обращаться к проекту, когда его расписание включат. Если проект всё же уснул: Dashboard → Resume.
 - На Free нет автоматических бэкапов: `pnpm db:backup` локально; `backup.yml` (зашифрованный артефакт, 30 дней) — после настройки секретов.
 - GitHub отключает расписание в публичном репозитории после 60 дней без коммитов.
-- Workers Free: 100k запросов в сутки.
+- Workers Free: 100k запросов в сутки, до 50 исходящих запросов на вызов.
+- Cron раз в минуту — это 1 440 запусков в сутки внутри базы; в Worker он ходит только когда есть что слать.
 
 ## Тестирование
 
 | Уровень | Где | Что покрыто |
 |---|---|---|
 | Unit | `packages/db/test/unit`, `apps/web/test` | даты и часовые пояса, расписание, текущий шаг, прогресс, серия, форматирование, разбор форм |
-| Integration (SQL) | `packages/db/test/integration` | описание дня, пропуски, снапшоты, `mark_done` (в т. ч. задним числом и снятие), `starts_on`, операции над шагами, RLS между пользователями, одобрения, **полный OAuth-поток** (DCR → authorize → consent → token) |
-| MCP | `apps/mcp/test` | все инструменты через in-memory клиент; HTTP-слой Worker'а: 401, metadata, поддельные токены, токены без `client_id`, OAuth-токен до и после одобрения, переходный режим |
-| Ручная проверка | браузер (Playwright) | UI экранов, PWA-манифест и SW, OAuth-согласие |
+| Integration (SQL) | `packages/db/test/integration` | уведомления (окно напоминания, лимит, таймер, тест, подписки), описание дня, пропуски, снапшоты, `mark_done` (в т. ч. задним числом и снятие), `starts_on`, операции над шагами, RLS между пользователями, одобрения, **полный OAuth-поток** (DCR → authorize → consent → token) |
+| MCP | `apps/mcp/test` | все инструменты через in-memory клиент; HTTP-слой Worker'а: 401, metadata, поддельные токены, токены без `client_id`, OAuth-токен до и после одобрения, переходный режим; `/internal/push`: секрет, белый список хостов, расшифровка отправленного сообщения ключом «браузера» и проверка VAPID JWT |
+| Ручная проверка | браузер (Playwright) | UI экранов, PWA-манифест и SW, OAuth-согласие, push через настоящий FCM (тест и лимит) |
 
 ## Ключевые решения
 
@@ -320,4 +378,6 @@ sequenceDiagram
 | Одобрение приложений в RLS по `client_id` | Не обходится повторным согласием, блокировка мгновенная | Каждый запрос делает 1–2 lookup'а (кешируются в рамках statement) |
 | Без offline-режима | Простота; данные должны быть свежими | Без сети приложение не работает |
 | `schedule_days` массивом | Одна колонка для всех вариантов расписания | Пресеты вычисляются при чтении |
+| Push шлёт Worker по вызову cron из базы | Правила в SQL, без secret-ключа Supabase вне базы; бесплатно | Два секрета у Worker'а; потерянный вызов = пропущенное уведомление |
+| Своё шифрование Web Push (RFC 8291) на WebCrypto | Библиотека для Workers шифровала устаревшим `aesgcm`; своё — ~130 строк с тестом расшифровки | Свой криптокод, проверяется тестом и реальным FCM |
 | Шаги последовательны, а не календарны | Пропуск дня не ломает план | Даты в тексте шагов противопоказаны: это сказано модели в описании |
