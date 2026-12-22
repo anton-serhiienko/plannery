@@ -24,6 +24,8 @@ Typical flows:
 - "I'm on vacation until January 5" -> set_pause(until). "I'm back" -> set_pause(paused: false).
 - "Gym 3 times a week, any day" -> create_task or update_task with times_per_week: 3. The streak is then
   counted in weeks.
+- "Remind me about Spanish at 9" -> update_task(remind_at: "09:00"). Pushes reach only devices where the
+  user turned notifications on in the app settings.
 Steps may contain http(s) links (a video, an article): the app makes them tappable. Use only links you
 know are real.
 Tasks can be referenced by id or exact title. set_plan over an existing plan and step deletions are

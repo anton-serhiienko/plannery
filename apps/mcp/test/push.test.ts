@@ -77,7 +77,14 @@ function setup(statuses: Record<string, number> = {}) {
 const message = (endpoint: string) => ({
   endpoint,
   ...keys,
-  payload: { title: 'Задачи на сегодня', body: 'Не выполнено: Испанский', tag: 'daily', url: '/' },
+  payload: {
+    title: 'Задачи на сегодня',
+    body: 'Не выполнено: Испанский',
+    tag: 'daily',
+    url: '/',
+    open: 1,
+    done: { task_id: '11111111-1111-4111-8111-111111111111', date: '2026-12-23' },
+  },
 });
 
 const call = (app: ReturnType<typeof createApp>, body: unknown, auth: string | null = SECRET, method = 'POST') =>

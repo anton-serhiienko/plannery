@@ -37,6 +37,9 @@ const messageSchema = z.object({
     body: z.string().max(1000),
     tag: z.string().max(100),
     url: z.string().max(200),
+    // For the service worker: the number on the app icon and what "Done" marks.
+    open: z.number().int().min(0).optional(),
+    done: z.object({ task_id: z.uuid(), date: z.iso.date() }).optional(),
   }),
 });
 

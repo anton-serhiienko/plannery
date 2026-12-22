@@ -5,6 +5,7 @@ import {
   listTasks,
   scheduleSchema,
   taskTitleSchema,
+  timeOfDaySchema,
   timesPerWeekSchema,
   updateTask,
   type TaskWithPlan,
@@ -25,6 +26,7 @@ export function presentTask(task: TaskWithPlan, includeSteps: boolean) {
     limit_min: task.limit_min,
     schedule: task.schedule,
     times_per_week: task.times_per_week,
+    remind_at: task.remind_at,
     is_active: task.is_active,
     goal: task.plan?.goal ?? null,
     plan_starts_on: task.plan?.starts_on ?? null,
@@ -91,10 +93,16 @@ export function registerTaskTools(server: McpServer, deps: ToolDeps): void {
             'Weekly goal: the task is shown on the scheduled days until it is done this many times in the ' +
               'week (Mon–Sun). At most the number of scheduled days. Omit = every scheduled day.',
           ),
+        remind_at: timeOfDaySchema
+          .optional()
+          .describe(
+            'Local time "HH:MM" (24 h) of a push about this task on its days, while it is not done. ' +
+              'Comes in addition to the general evening reminder.',
+          ),
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
-    ({ title, duration_min, limit_min, schedule, times_per_week }) =>
+    ({ title, duration_min, limit_min, schedule, times_per_week, remind_at }) =>
       safely(async () => {
         const task = await createTask(deps.client, deps.userId, {
           title,
@@ -102,6 +110,7 @@ export function registerTaskTools(server: McpServer, deps: ToolDeps): void {
           limit_min: limit_min ?? null,
           schedule,
           times_per_week: times_per_week ?? null,
+          remind_at: remind_at ?? null,
         });
         return jsonResult({ created: presentTask(task, false) });
       }),
@@ -112,7 +121,7 @@ export function registerTaskTools(server: McpServer, deps: ToolDeps): void {
     {
       title: 'Update task',
       description:
-        'Change a task\'s title, duration, daily time limit, schedule or weekly goal, or deactivate it (is_active: false) to hide it from ' +
+        'Change a task\'s title, duration, daily time limit, schedule, weekly goal or reminder time, or deactivate it (is_active: false) to hide it from ' +
         'the daily list while keeping its plan and history. For a break from ALL tasks (vacation) use set_pause. Returns the values before and after.',
       inputSchema: z.object({
         task: taskRefSchema,
@@ -124,6 +133,10 @@ export function registerTaskTools(server: McpServer, deps: ToolDeps): void {
           .nullable()
           .optional()
           .describe('Weekly goal (see create_task); null = every scheduled day.'),
+        remind_at: timeOfDaySchema
+          .nullable()
+          .optional()
+          .describe('Local time "HH:MM" of the reminder (see create_task); null removes it.'),
         is_active: z.boolean().optional().describe('false = deactivate, true = reactivate.'),
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -137,6 +150,7 @@ export function registerTaskTools(server: McpServer, deps: ToolDeps): void {
         if (patch.limit_min !== undefined) input.limit_min = patch.limit_min;
         if (patch.schedule !== undefined) input.schedule = patch.schedule;
         if (patch.times_per_week !== undefined) input.times_per_week = patch.times_per_week;
+        if (patch.remind_at !== undefined) input.remind_at = patch.remind_at;
         if (patch.is_active !== undefined) input.is_active = patch.is_active;
         const { before, after } = await updateTask(deps.client, deps.userId, taskId, input);
         return jsonResult({ before: presentTask(before, false), after: presentTask(after, false) });

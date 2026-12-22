@@ -261,6 +261,15 @@ describe('MCP tools', () => {
     expect((await call('get_today')).json.paused).toBeUndefined();
   });
 
+  it('sets and removes the reminder time of a task', async () => {
+    const created = await call('create_task', { title: 'Чтение', remind_at: '21:30' });
+    expect(created.json.created).toMatchObject({ remind_at: '21:30' });
+    const changed = await call('update_task', { task: 'Чтение', remind_at: '09:00' });
+    expect(changed.json).toMatchObject({ before: { remind_at: '21:30' }, after: { remind_at: '09:00' } });
+    expect((await call('update_task', { task: 'Чтение', remind_at: '9 утра' })).isError).toBe(true);
+    expect((await call('update_task', { task: 'Чтение', remind_at: null })).json.after.remind_at).toBeNull();
+  });
+
   it('rejects a malformed start date', async () => {
     const r = await call('update_plan', { task: 'Гитара', starts_on: '14.12.2026' });
     expect(r.isError).toBe(true);
