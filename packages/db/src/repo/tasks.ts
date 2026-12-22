@@ -1,11 +1,12 @@
 import type { PlanneryClient } from '../client';
 import { DbError, unwrap } from '../errors';
+import { toHhMm } from '../logic/dates';
 import { currentStep, planProgress } from '../logic/plan';
 import { describeSchedule, normalizeSchedule, type ScheduleInput } from '../logic/schedule';
 import type { Plan, PlanStep, TaskWithPlan } from './types';
 
 const TASK_SELECT =
-  'id, title, duration_min, limit_min, schedule_days, times_per_week, is_active, created_at, updated_at, ' +
+  'id, title, duration_min, limit_min, schedule_days, times_per_week, remind_at, is_active, created_at, updated_at, ' +
   'plans(id, goal, starts_on, updated_at, plan_steps(id, position, description, status, done_at))';
 
 interface RawPlan {
@@ -23,6 +24,7 @@ interface RawTask {
   limit_min: number | null;
   schedule_days: number[];
   times_per_week: number | null;
+  remind_at: string | null;
   is_active: boolean;
   created_at: string;
   updated_at: string;
@@ -49,6 +51,7 @@ function toTaskWithPlan(raw: RawTask): TaskWithPlan {
     schedule_days: raw.schedule_days,
     schedule: describeSchedule(raw.schedule_days),
     times_per_week: raw.times_per_week,
+    remind_at: raw.remind_at === null ? null : toHhMm(raw.remind_at),
     is_active: raw.is_active,
     created_at: raw.created_at,
     updated_at: raw.updated_at,
@@ -94,6 +97,8 @@ export interface CreateTaskInput {
   schedule?: ScheduleInput;
   /** Weekly goal on any of the scheduled days; null = every scheduled day. */
   times_per_week?: number | null;
+  /** Local "HH:MM" of a reminder about this task; null = none. */
+  remind_at?: string | null;
 }
 
 export async function createTask(
@@ -111,6 +116,7 @@ export async function createTask(
         limit_min: input.limit_min ?? null,
         schedule_days: normalizeSchedule(input.schedule ?? 'daily'),
         times_per_week: input.times_per_week ?? null,
+        remind_at: input.remind_at ?? null,
       })
       .select('id')
       .single(),
@@ -126,6 +132,8 @@ export interface UpdateTaskInput {
   schedule?: ScheduleInput;
   /** Weekly goal on any of the scheduled days; null = every scheduled day. */
   times_per_week?: number | null;
+  /** Local "HH:MM" of a reminder about this task; null = none. */
+  remind_at?: string | null;
   is_active?: boolean;
 }
 
@@ -142,6 +150,7 @@ export async function updateTask(
     limit_min?: number | null;
     schedule_days?: number[];
     times_per_week?: number | null;
+    remind_at?: string | null;
     is_active?: boolean;
   } = {};
   if (patch.title !== undefined) update.title = patch.title.trim();
@@ -149,6 +158,7 @@ export async function updateTask(
   if (patch.limit_min !== undefined) update.limit_min = patch.limit_min;
   if (patch.schedule !== undefined) update.schedule_days = normalizeSchedule(patch.schedule);
   if (patch.times_per_week !== undefined) update.times_per_week = patch.times_per_week;
+  if (patch.remind_at !== undefined) update.remind_at = patch.remind_at;
   if (patch.is_active !== undefined) update.is_active = patch.is_active;
   if (Object.keys(update).length === 0) {
     throw new DbError('invalid_input', 'Nothing to update');

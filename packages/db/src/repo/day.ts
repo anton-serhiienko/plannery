@@ -85,3 +85,8 @@ export async function markDone(
   if (!row) throw new DbError('unknown', 'mark_done returned no row');
   return row;
 }
+
+/** Tasks of the day still to do: neither done nor skipped. The number on the app icon. */
+export function openCount(items: readonly Pick<DayItem, 'done' | 'skip_reason'>[]): number {
+  return items.filter((i) => !i.done && i.skip_reason === null).length;
+}

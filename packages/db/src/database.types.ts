@@ -143,14 +143,14 @@ isOneToOne: false
                   ]
                 },"tasks": {
                   Row: {
-                    "created_at": string,"duration_min": number | null,"id": string,"is_active": boolean,"limit_min": number | null,"schedule_days": (number)[],"times_per_week": number | null,"title": string,"updated_at": string,"user_id": string
+                    "created_at": string,"duration_min": number | null,"id": string,"is_active": boolean,"last_reminded_on": string | null,"limit_min": number | null,"remind_at": string | null,"schedule_days": (number)[],"times_per_week": number | null,"title": string,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"duration_min"?: number | null,"id"?: string,"is_active"?: boolean,"limit_min"?: number | null,"schedule_days"?: (number)[],"times_per_week"?: number | null,"title": string,"updated_at"?: string,"user_id"?: string
+                    "created_at"?: string,"duration_min"?: number | null,"id"?: string,"is_active"?: boolean,"last_reminded_on"?: string | null,"limit_min"?: number | null,"remind_at"?: string | null,"schedule_days"?: (number)[],"times_per_week"?: number | null,"title": string,"updated_at"?: string,"user_id"?: string
                   }
                   Update: {
-                    "created_at"?: string,"duration_min"?: number | null,"id"?: string,"is_active"?: boolean,"limit_min"?: number | null,"schedule_days"?: (number)[],"times_per_week"?: number | null,"title"?: string,"updated_at"?: string,"user_id"?: string
+                    "created_at"?: string,"duration_min"?: number | null,"id"?: string,"is_active"?: boolean,"last_reminded_on"?: string | null,"limit_min"?: number | null,"remind_at"?: string | null,"schedule_days"?: (number)[],"times_per_week"?: number | null,"title"?: string,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     

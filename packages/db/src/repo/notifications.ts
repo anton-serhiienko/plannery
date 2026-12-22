@@ -1,5 +1,6 @@
 import type { PlanneryClient } from '../client';
 import { DbError, toDbError, unwrap } from '../errors';
+import { toHhMm } from '../logic/dates';
 import type {
   DuePush,
   NotificationSettings,
@@ -24,11 +25,6 @@ export async function stopTimer(client: PlanneryClient, userId: string, taskId: 
   const row = rows[0];
   if (!row) throw new DbError('unknown', 'stop_timer returned no row');
   return row;
-}
-
-/** "17:00:00" -> "17:00" */
-function toHhMm(time: string): string {
-  return time.slice(0, 5);
 }
 
 /** The user's settings, or the defaults when they never changed them. */

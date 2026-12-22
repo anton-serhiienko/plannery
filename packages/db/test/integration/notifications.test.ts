@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { PlanneryClient } from '../../src/client';
 import { addDays, todayIn, type IsoDate } from '../../src/logic/dates';
-import { getDay, markDone } from '../../src/repo/day';
+import { getDay, markDone, skipDay } from '../../src/repo/day';
 import {
   collectDuePushes,
   countPushSubscriptions,
@@ -13,6 +13,9 @@ import {
   startTimer,
   stopTimer,
 } from '../../src/repo/notifications';
+import { setPause } from '../../src/repo/pauses';
+import { setPlan } from '../../src/repo/plans';
+import { updateTask } from '../../src/repo/tasks';
 import type { DuePush } from '../../src/repo/types';
 import { createBackdatedTask, createUser, deleteUser, serviceClient, userClient, type TestUser } from './helpers';
 
@@ -63,7 +66,14 @@ describe('daily reminder', () => {
         endpoint,
         p256dh: 'BPk-test-key',
         auth: 'auth-secret',
-        payload: { title: 'Задачи на сегодня', body: 'Не выполнено: Испанский', tag: 'daily', url: '/' },
+        payload: {
+          title: 'Задачи на сегодня',
+          body: 'Не выполнено: Испанский',
+          tag: 'daily',
+          url: '/',
+          open: 1,
+          done: { task_id: taskId, date: day },
+        },
       },
     ]);
 
@@ -80,6 +90,8 @@ describe('daily reminder', () => {
     for (const title of ['Бег', 'Чтение', 'Гитара']) await createBackdatedTask(admin, user.id, { title });
     const [msg] = await collect(at(localToday(), '17:00'));
     expect(msg?.payload.body).toBe('Не выполнено: Испанский, Бег и ещё 2');
+    expect(msg?.payload.open).toBe(4);
+    expect(msg?.payload.done).toBeUndefined(); // several tasks: nothing single to mark
   });
 
   it('respects the user settings and the 3-hour window', async () => {
@@ -117,6 +129,88 @@ describe('daily reminder', () => {
   });
 });
 
+describe('task reminder', () => {
+  // Tomorrow: a time saved now is always still ahead there.
+  const tomorrow = () => addDays(localToday(), 1);
+
+  beforeEach(async () => {
+    await setNotificationSettings(client, user.id, { daily_enabled: false, daily_time: '17:00' });
+  });
+
+  it('fires once at the time of the task, with its current step', async () => {
+    await createBackdatedTask(admin, user.id, { title: 'Бег' });
+    const { after } = await updateTask(client, user.id, taskId, { remind_at: '09:00' });
+    expect(after.remind_at).toBe('09:00');
+    const day = tomorrow();
+    expect(await collect(at(day, '08:59'))).toEqual([]);
+    expect((await collect(at(day, '09:00'))).map((m) => m.payload)).toEqual([
+      {
+        title: 'Испанский',
+        body: 'Пора заняться',
+        tag: `task:${taskId}`,
+        url: '/',
+        open: 2,
+        done: { task_id: taskId, date: day },
+      },
+    ]);
+    expect(await collect(at(day, '09:01'))).toEqual([]);
+
+    await setPlan(client, user.id, { taskId, steps: ['Алфавит', 'Глаголы'] });
+    const [next] = await collect(at(addDays(day, 1), '11:59'));
+    expect(next?.payload.body).toBe('Алфавит');
+    expect(await collect(at(addDays(day, 2), '12:01'))).toEqual([]); // window [09:00, 12:00) passed
+  });
+
+  it('is independent of the evening reminder, which still lists the task', async () => {
+    await setNotificationSettings(client, user.id, { daily_enabled: true, daily_time: '17:00' });
+    await updateTask(client, user.id, taskId, { remind_at: '16:30' });
+    const day = tomorrow();
+    expect((await collect(at(day, '16:30'))).map((m) => m.payload.tag)).toEqual([`task:${taskId}`]);
+    expect((await collect(at(day, '17:00'))).map((m) => m.payload.tag)).toEqual(['daily']);
+  });
+
+  it('is silent when the task is not part of the day', async () => {
+    await updateTask(client, user.id, taskId, { remind_at: '09:00' });
+    const day = tomorrow();
+    await setPause(client, user.id, { from: day, until: day });
+    expect(await collect(at(day, '09:00'))).toEqual([]);
+    await updateTask(client, user.id, taskId, { is_active: false });
+    expect(await collect(at(addDays(day, 1), '09:00'))).toEqual([]);
+    await updateTask(client, user.id, taskId, { is_active: true, remind_at: null });
+    expect(await collect(at(addDays(day, 2), '09:00'))).toEqual([]);
+  });
+
+  it('is silent when the task is done or skipped', async () => {
+    const other = await createBackdatedTask(admin, user.id, { title: 'Бег' });
+    for (const id of [taskId, other]) await updateTask(client, user.id, id, { remind_at: '00:00' });
+    // Saved after the time has passed today: allow today's reminder again.
+    await admin.from('tasks').update({ last_reminded_on: null }).eq('user_id', user.id).throwOnError();
+    await markDone(client, user.id, { taskId });
+    await skipDay(client, user.id, { taskId: other, reason: 'rest' });
+    expect(await collect(at(localToday(), '00:01'))).toEqual([]);
+  });
+
+  it('a time that has already passed starts tomorrow; a new time re-arms the reminder', async () => {
+    const saved = async () =>
+      (await admin.from('tasks').select('last_reminded_on').eq('id', taskId).single().throwOnError()).data
+        ?.last_reminded_on;
+    await updateTask(client, user.id, taskId, { remind_at: '00:00' });
+    expect(await saved()).toBe(localToday());
+    // Saving the form again without a new time keeps the mark.
+    await updateTask(client, user.id, taskId, { title: 'Español', remind_at: '00:00' });
+    expect(await saved()).toBe(localToday());
+    await updateTask(client, user.id, taskId, { remind_at: null });
+    expect(await saved()).toBeNull();
+  });
+
+  it('cuts long titles: the Worker rejects a batch with a title over 200 characters', async () => {
+    await updateTask(client, user.id, taskId, { title: 'я'.repeat(200), limit_min: 1 });
+    await startTimer(client, user.id, taskId);
+    const [msg] = await collect(minutesFromNow(2));
+    expect(msg?.payload.title).toHaveLength(180 + ': время вышло'.length);
+  });
+});
+
 describe('time limit', () => {
   beforeEach(async () => {
     await admin.from('tasks').update({ limit_min: 90 }).eq('id', taskId).throwOnError();
@@ -133,7 +227,14 @@ describe('time limit', () => {
     expect(await collect(minutesFromNow(89))).toEqual([]);
     const due = await collect(minutesFromNow(91));
     expect(due.map((m) => m.payload)).toEqual([
-      { title: 'Испанский: время вышло', body: '1 ч 30 мин — пора передохнуть', tag: `limit:${taskId}`, url: '/' },
+      {
+        title: 'Испанский: время вышло',
+        body: '1 ч 30 мин — пора передохнуть',
+        tag: `limit:${taskId}`,
+        url: '/',
+        open: 1,
+        done: { task_id: taskId, date: started.timer_started_at.slice(0, 10) },
+      },
     ]);
     expect(await collect(minutesFromNow(120))).toEqual([]);
   });

@@ -27,6 +27,11 @@ function toUtcDate(date: IsoDate): Date {
   return new Date(`${date}T00:00:00Z`);
 }
 
+/** Postgres time to a time input value: "17:00:00" -> "17:00". */
+export function toHhMm(time: string): string {
+  return time.slice(0, 5);
+}
+
 export function addDays(date: IsoDate, days: number): IsoDate {
   const d = toUtcDate(date);
   d.setUTCDate(d.getUTCDate() + days);

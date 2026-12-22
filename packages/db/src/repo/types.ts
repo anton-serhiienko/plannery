@@ -34,6 +34,8 @@ export interface TaskWithPlan {
   schedule: ScheduleInput;
   /** Weekly goal on any of the scheduled days; null = every scheduled day. */
   times_per_week: number | null;
+  /** Local "HH:MM" of a reminder about this task; null = only the evening reminder. */
+  remind_at: string | null;
   is_active: boolean;
   created_at: string;
   updated_at: string;
@@ -235,6 +237,10 @@ export interface PushPayload {
   /** Same tag = the newer notification replaces the older one. */
   tag: string;
   url: string;
+  /** How many tasks of the day are not done: the number on the app icon. */
+  open?: number;
+  /** Only when the message is about one task: what the "Done" button marks. */
+  done?: { task_id: string; date: string };
 }
 
 /** One message for one device, as handed to the push sender. */
