@@ -6,9 +6,11 @@ import {
   isPausedOn,
   listPauses,
   listTasks,
+  openCount,
   todayIn,
 } from '@plannery/db';
 import Link from 'next/link';
+import { AppBadge } from '@/components/AppBadge';
 import { DayCard } from '@/components/DayCard';
 import { cardClass } from '@/components/ui';
 import { requireSession } from '@/lib/auth';
@@ -37,6 +39,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
 
   return (
     <>
+      {day === today ? <AppBadge count={openCount(items)} /> : null}
       <header className="flex items-end justify-between gap-2 pt-6 pb-4">
         <div>
           <h1 className="text-2xl font-bold">{relative ?? formatDayShort(day, today)}</h1>

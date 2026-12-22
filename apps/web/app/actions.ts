@@ -27,6 +27,7 @@ import {
   stepStatusSchema,
   stopTimer,
   taskTitleSchema,
+  timeOfDaySchema,
   timesPerWeekSchema,
   updatePlan,
   updateTask,
@@ -244,11 +245,9 @@ export async function requestTestPushAction(): Promise<ActionState> {
   return { ok: true, message: 'Отправлено. Уведомление придёт в течение минуты.' };
 }
 
-const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
-
 export async function saveNotificationSettingsAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const { supabase, userId } = await requireSession();
-  const time = hhmm.safeParse(formData.get('daily_time'));
+  const time = timeOfDaySchema.safeParse(formData.get('daily_time'));
   if (!time.success) return { error: 'Укажи время в формате ЧЧ:ММ.' };
   try {
     await setNotificationSettings(supabase, userId, {
@@ -311,6 +310,14 @@ function optionalTimesPerWeek(value: FormDataEntryValue | null): number | null {
   return parsed.data;
 }
 
+/** "" = no reminder. */
+function optionalTime(value: FormDataEntryValue | null): string | null {
+  if (!value) return null;
+  const parsed = timeOfDaySchema.safeParse(value);
+  if (!parsed.success) throw new DbError('invalid_input', 'Bad time');
+  return parsed.data;
+}
+
 export async function createTaskAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const { supabase, userId } = await requireSession();
   let taskId: string;
@@ -325,6 +332,7 @@ export async function createTaskAction(_prev: ActionState, formData: FormData): 
       limit_min: optionalDuration(formData.get('limit_min')),
       schedule: days,
       times_per_week: optionalTimesPerWeek(formData.get('times_per_week')),
+      remind_at: optionalTime(formData.get('remind_at')),
     });
     taskId = task.id;
   } catch (error) {
@@ -352,6 +360,7 @@ export async function updateTaskAction(
       limit_min: optionalDuration(formData.get('limit_min')),
       schedule: days,
       times_per_week: optionalTimesPerWeek(formData.get('times_per_week')),
+      remind_at: optionalTime(formData.get('remind_at')),
       is_active: formData.get('is_active') === 'on',
     });
   } catch (error) {

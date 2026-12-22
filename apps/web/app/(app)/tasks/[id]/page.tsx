@@ -71,6 +71,7 @@ export default async function TaskPage({ params }: Params) {
           {scheduleLabel(task.schedule_days, task.times_per_week)}
           {task.duration_min ? ` · ${task.duration_min} мин` : ''}
           {task.limit_min ? ` · не больше ${formatMinutes(task.limit_min)}` : ''}
+          {task.remind_at ? ` · напоминание в ${task.remind_at}` : ''}
           {task.is_active ? '' : ' · выключена'}
         </p>
       </header>
@@ -200,6 +201,7 @@ export default async function TaskPage({ params }: Params) {
             limitMin={task.limit_min}
             scheduleDays={task.schedule_days}
             timesPerWeek={task.times_per_week}
+            remindAt={task.remind_at}
           />
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" name="is_active" defaultChecked={task.is_active} className="size-4 accent-accent" />

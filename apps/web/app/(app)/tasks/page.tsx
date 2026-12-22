@@ -47,6 +47,7 @@ export default async function TasksPage() {
                 <span className="shrink-0 text-xs text-muted">
                   {t.is_active ? scheduleLabel(t.schedule_days, t.times_per_week) : 'Выключена'}
                   {t.duration_min ? ` · ${t.duration_min} мин` : ''}
+                  {t.is_active && t.remind_at ? ` · в ${t.remind_at}` : ''}
                 </span>
               </div>
               {t.plan ? (

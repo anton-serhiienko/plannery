@@ -2,6 +2,7 @@ import type { IsoDate, Pause } from '@plannery/db';
 import { endPauseAction, setPauseAction } from '@/app/actions';
 import { pauseLabel } from '@/lib/format';
 import { ActionForm } from './ActionForm';
+import { AppBadge } from './AppBadge';
 import { SubmitButton } from './SubmitButton';
 import { inputClass, labelClass } from './ui';
 
@@ -10,6 +11,7 @@ export function PauseSettings({ pause, today }: { pause: Pause | null; today: Is
   const running = pause !== null && pause.starts_on <= today;
   return (
     <div className="space-y-4">
+      {running ? <AppBadge count={0} /> : null}
       <p className="text-sm text-muted">
         {pause
           ? `${running ? 'Идёт пауза' : 'Запланирована пауза'}: ${pauseLabel(pause, today)}`

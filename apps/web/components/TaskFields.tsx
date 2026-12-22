@@ -7,6 +7,7 @@ interface TaskFieldsProps {
   limitMin?: number | null;
   scheduleDays?: readonly number[];
   timesPerWeek?: number | null;
+  remindAt?: string | null;
 }
 
 /** Title, duration, daily limit and weekday checkboxes shared by the create and edit forms. */
@@ -16,6 +17,7 @@ export function TaskFields({
   limitMin = null,
   scheduleDays = [1, 2, 3, 4, 5, 6, 7],
   timesPerWeek = null,
+  remindAt = null,
 }: TaskFieldsProps) {
   return (
     <>
@@ -109,6 +111,23 @@ export function TaskFields({
         </select>
         <p id="times_per_week_hint" className="mt-1 text-xs text-faint">
           С целью на неделю задача видна в выбранные дни, пока цель не выполнена, а серия считается в неделях.
+        </p>
+      </div>
+      <div>
+        <label htmlFor="remind_at" className={labelClass}>
+          Напомнить в
+        </label>
+        <input
+          id="remind_at"
+          name="remind_at"
+          type="time"
+          defaultValue={remindAt ?? ''}
+          aria-describedby="remind_at_hint"
+          className={`${inputClass} max-w-36`}
+        />
+        <p id="remind_at_hint" className="mt-1 text-xs text-faint">
+          Необязательно. Придёт в дополнение к вечернему напоминанию, если задача ещё не выполнена. Уведомления
+          включаются в «Настройках».
         </p>
       </div>
     </>
