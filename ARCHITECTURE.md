@@ -60,7 +60,7 @@ flowchart LR
 |---|---|---|
 | `supabase/` | Supabase (Postgres 17) | Схема, RLS, RPC-функции, seed для локальной разработки |
 | `packages/db` | библиотека | Сгенерированные типы, чистая логика (даты, расписание, текущий шаг, серия), repo-функции, zod-схемы. Общая для `apps/mcp` и `apps/web` |
-| `apps/mcp` | Cloudflare Worker `plannery-mcp` | MCP-сервер: 9 инструментов; защищён OAuth-токенами Supabase. Плюс `POST /internal/push`: шифрует и отправляет push-уведомления по запросу cron из базы |
+| `apps/mcp` | Cloudflare Worker `plannery-mcp` | MCP-сервер: 11 инструментов; защищён OAuth-токенами Supabase. Плюс `POST /internal/push`: шифрует и отправляет push-уведомления по запросу cron из базы |
 | `apps/web` | Vercel (Root Directory `apps/web`) | PWA: экраны пользователя, админка, страница согласия OAuth |
 
 ## Структура репозитория
@@ -111,7 +111,7 @@ erDiagram
   tasks { uuid id PK; uuid user_id; text title; int duration_min; int limit_min; smallint_arr schedule_days; bool is_active }
   plans { uuid id PK; uuid task_id UK; text goal; date starts_on }
   plan_steps { uuid id PK; uuid plan_id; int position; text description; step_status status; timestamptz done_at }
-  day_entries { uuid id PK; uuid task_id; date date; uuid plan_step_id; text description_snapshot; bool done; text note; timestamptz timer_started_at; int timer_elapsed_sec; timestamptz timer_notified_at }
+  day_entries { uuid id PK; uuid task_id; date date; uuid plan_step_id; text description_snapshot; bool done; text note; timestamptz timer_started_at; int timer_elapsed_sec; timestamptz timer_notified_at; skip_reason skip_reason; day_effort effort }
   push_subscriptions { uuid id PK; uuid user_id; text endpoint UK; text p256dh; text auth }
   notification_settings { uuid user_id PK; bool daily_enabled; time daily_time; date last_daily_sent_on; timestamptz test_requested_at }
   oauth_client_approvals { uuid client_id PK; approval_status status; uuid decided_by }
@@ -151,7 +151,16 @@ erDiagram
    задачи в поле `upcoming`.
 8. **Серия** (`packages/db/src/logic/streak.ts`) — подряд идущие запланированные дни с отметкой.
    Незапланированные дни серию не рвут, невыполненный сегодняшний день тоже.
-9. **`set_plan` и `apply_step_ops`.** Изменения атомарны. Ответ содержит, что именно было заменено
+9. **Пропуск дня** (`skip_day`, `day_entries.skip_reason`: `sick`, `rest`, `other`). План не двигается, серия
+   не рвётся и не растёт, вечернее напоминание задачу не считает, таймер останавливается. Можно пропустить
+   и прошедший день. `mark_done` снимает пропуск; выполненный день пропустить нельзя. Не путать с шагом
+   плана в статусе `skipped`.
+10. **Оценка** (`day_entries.effort`: `easy`, `normal`, `hard`) есть только у выполненного дня, снятие отметки
+    её стирает.
+11. **Обзор** (`get_review(from, to)`, до 92 дней) считает дни по `private.task_on_day()`, поэтому видит и те,
+    для которых нет `day_entries` (приложение не открывали). К прошлому применяется **текущее** расписание:
+    история расписаний не хранится.
+12. **`set_plan` и `apply_step_ops`.** Изменения атомарны. Ответ содержит, что именно было заменено
    или удалено: это требование к деструктивным операциям.
 
 ## Уведомления и лимит времени
@@ -308,7 +317,9 @@ sequenceDiagram
 | `set_plan` | **destructive** | Создать или **заменить** план (+ `starts_on`); возвращает заменённое |
 | `update_plan_steps` | **destructive** | insert / update / delete / move шагов атомарно; возвращает удалённое |
 | `update_plan` | write | Цель и дата старта без изменения шагов |
-| `mark_done` | write | Отметить или снять день, заметка |
+| `mark_done` | write | Отметить или снять день, заметка, оценка сложности |
+| `skip_day` | write | Пропустить день с причиной или вернуть его |
+| `get_review` | read | Обзор периода по всем задачам: выполнено, пропущено, не сделано, оценки, заметки, время |
 
 - **Задачу можно указать по UUID или точному названию** (без учёта регистра).
 - **Ошибки базы** возвращаются как `isError` с текстом вида `not_found: ...`, чтобы модель могла

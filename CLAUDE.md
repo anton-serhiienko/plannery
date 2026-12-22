@@ -95,6 +95,7 @@ Push локально (необязательно): `pnpm --filter @plannery/mcp
 ### Веб
 - **Изменения** — через Server Actions в `app/actions.ts`, с `requireSession()` / `requireAdmin()`
   и `revalidatePath`.
+- **Тексты шагов и заметок** выводи через `<LinkText>`: ссылки `http(s)` становятся кликабельными.
 - **Ошибки** — через `toUserMessage()` (`lib/errors.ts`), пользователю показываем текст по-русски.
 - **Secret-ключ Supabase в вебе запрещён.**
 
