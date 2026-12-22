@@ -60,7 +60,7 @@ flowchart LR
 |---|---|---|
 | `supabase/` | Supabase (Postgres 17) | Схема, RLS, RPC-функции, seed для локальной разработки |
 | `packages/db` | библиотека | Сгенерированные типы, чистая логика (даты, расписание, текущий шаг, серия), repo-функции, zod-схемы. Общая для `apps/mcp` и `apps/web` |
-| `apps/mcp` | Cloudflare Worker `plannery-mcp` | MCP-сервер: 11 инструментов; защищён OAuth-токенами Supabase. Плюс `POST /internal/push`: шифрует и отправляет push-уведомления по запросу cron из базы |
+| `apps/mcp` | Cloudflare Worker `plannery-mcp` | MCP-сервер: 12 инструментов; защищён OAuth-токенами Supabase. Плюс `POST /internal/push`: шифрует и отправляет push-уведомления по запросу cron из базы |
 | `apps/web` | Vercel (Root Directory `apps/web`) | PWA: экраны пользователя, админка, страница согласия OAuth |
 
 ## Структура репозитория
@@ -105,10 +105,12 @@ erDiagram
   plan_steps ||--o{ day_entries : "nullable, ON DELETE SET NULL"
   auth_oauth_clients ||--o| oauth_client_approvals : "решение админа"
   auth_users ||--o{ push_subscriptions : "одна на устройство"
+  auth_users ||--o{ pauses : "без пересечений"
   auth_users ||--o| notification_settings : "0..1 (нет строки = по умолчанию)"
 
   profiles { uuid user_id PK; text timezone; approval_status status; bool is_admin }
-  tasks { uuid id PK; uuid user_id; text title; int duration_min; int limit_min; smallint_arr schedule_days; bool is_active }
+  tasks { uuid id PK; uuid user_id; text title; int duration_min; int limit_min; smallint_arr schedule_days; int times_per_week; bool is_active }
+  pauses { uuid id PK; uuid user_id; date starts_on; date ends_on }
   plans { uuid id PK; uuid task_id UK; text goal; date starts_on }
   plan_steps { uuid id PK; uuid plan_id; int position; text description; step_status status; timestamptz done_at }
   day_entries { uuid id PK; uuid task_id; date date; uuid plan_step_id; text description_snapshot; bool done; text note; timestamptz timer_started_at; int timer_elapsed_sec; timestamptz timer_notified_at; skip_reason skip_reason; day_effort effort }
@@ -160,7 +162,16 @@ erDiagram
 11. **Обзор** (`get_review(from, to)`, до 92 дней) считает дни по `private.task_on_day()`, поэтому видит и те,
     для которых нет `day_entries` (приложение не открывали). К прошлому применяется **текущее** расписание:
     история расписаний не хранится.
-12. **`set_plan` и `apply_step_ops`.** Изменения атомарны. Ответ содержит, что именно было заменено
+12. **Пауза** (`pauses`, `set_pause` / `end_pause`): перерыв от всех задач, даты включительно, `ends_on`
+    может быть пустым. В эти дни задач и напоминаний нет, серии сохраняются. Текущая или будущая пауза
+    одна, повторный `set_pause` её заменяет; прошедший перерыв можно записать задним числом. Пересечения
+    запрещает exclusion constraint.
+13. **Цель на неделю** (`tasks.times_per_week`): задача видна в дни из `schedule_days`, пока за ISO-неделю
+    (Пн–Вс) не набрано N отметок, затем скрыта до понедельника. Вечернее напоминание упоминает её всегда,
+    пока цель не выполнена. Серия считается в неделях (`get_week_streak`), обзор — тоже: статусы недель
+    `met`, `open`, `missed`, `exempt` (цель не выполнена, но часть дней отняла пауза или старт задачи)
+    задаёт `private.task_weeks()`. Пропуск дня цель не уменьшает.
+14. **`set_plan` и `apply_step_ops`.** Изменения атомарны. Ответ содержит, что именно было заменено
    или удалено: это требование к деструктивным операциям.
 
 ## Уведомления и лимит времени
@@ -319,6 +330,7 @@ sequenceDiagram
 | `update_plan` | write | Цель и дата старта без изменения шагов |
 | `mark_done` | write | Отметить или снять день, заметка, оценка сложности |
 | `skip_day` | write | Пропустить день с причиной или вернуть его |
+| `set_pause` | write | Пауза всех задач или её отмена; возвращает заменённую |
 | `get_review` | read | Обзор периода по всем задачам: выполнено, пропущено, не сделано, оценки, заметки, время |
 
 - **Задачу можно указать по UUID или точному названию** (без учёта регистра).
