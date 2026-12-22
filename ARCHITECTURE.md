@@ -109,7 +109,7 @@ erDiagram
   auth_users ||--o| notification_settings : "0..1 (нет строки = по умолчанию)"
 
   profiles { uuid user_id PK; text timezone; approval_status status; bool is_admin }
-  tasks { uuid id PK; uuid user_id; text title; int duration_min; int limit_min; smallint_arr schedule_days; int times_per_week; bool is_active }
+  tasks { uuid id PK; uuid user_id; text title; int duration_min; int limit_min; smallint_arr schedule_days; int times_per_week; time remind_at; bool is_active }
   pauses { uuid id PK; uuid user_id; date starts_on; date ends_on }
   plans { uuid id PK; uuid task_id UK; text goal; date starts_on }
   plan_steps { uuid id PK; uuid plan_id; int position; text description; step_status status; timestamptz done_at }
@@ -195,6 +195,12 @@ sequenceDiagram
 
 - **Вечернее напоминание:** раз в день в окне `[daily_time, daily_time + 3 ч)` по `profiles.timezone`
   (по умолчанию 17:00), только если из задач дня что-то не выполнено. Перечисляет до трёх названий.
+- **Напоминание задачи:** `tasks.remind_at` — своё время в дополнение к вечернему напоминанию (то же окно
+  3 часа, раз в день, только если задача входит в день и не выполнена). Отметка об отправке —
+  `tasks.last_reminded_on`; новое время, которое сегодня уже прошло, начинает действовать завтра (триггер).
+- **Что не выполнено**, для всех уведомлений считает `private.open_tasks()` поверх `private.task_on_day()`.
+- **Payload:** `{title, body, tag, url, open?, done?}`. `open` — сколько задач осталось (число на иконке).
+  `done: {task_id, date}` есть только в уведомлении об одной задаче: SW показывает кнопку «Готово».
 - **Лимит времени:** `tasks.limit_min` — необязательный потолок минут в день. Таймер (`start_timer` /
   `stop_timer`) копит время в `day_entries.timer_elapsed_sec`; запусков за день может быть несколько.
   Когда время дошло до лимита, приходит одно уведомление «пора передохнуть». Отметка дня
@@ -266,7 +272,9 @@ user_id = (select auth.uid()) and (select private.request_allowed())
 2. `lib/auth.ts` даёт два уровня проверки. `requireSignedIn()` пропускает любой статус.
    `requireSession()` требует `approved`, иначе редирект на `/pending`. `requireAdmin()` требует админа.
 3. Все изменения делаются через Server Actions (`app/actions.ts`) с клиентом из сессии
-   пользователя, поэтому RLS работает.
+   пользователя, поэтому RLS работает. Единственное исключение — `POST /api/done` для кнопки «Готово» в
+   уведомлении: service worker не может вызвать Server Action. Там та же сессия и `mark_done`, плюс
+   проверка `Origin` (`lib/origin.ts`).
 
 ### MCP (OAuth 2.1, Supabase Auth как authorization server)
 
@@ -358,7 +366,11 @@ sequenceDiagram
   - иконки, отрендеренные из SVG (`scripts/generate-icons.mjs`), включая maskable и apple-touch-icon;
   - `public/sw.js` без офлайн-кэша: данные всегда свежие из Supabase;
   - SW регистрируется в production при загрузке, а также при включении уведомлений (и в dev);
-  - SW показывает push (`{title, body, tag, url}`) и по нажатию открывает приложение.
+  - SW показывает push и по нажатию открывает приложение. Кнопка «Готово» отмечает день из payload через
+    `/api/done`, не открывая приложение; если не вышло (нет сети, сессия истекла), приходит уведомление
+    «Не удалось отметить». Где кнопок нет, работает обычное нажатие;
+  - число на иконке (`setAppBadge`): обновляют `<AppBadge>` на «Сегодня» и SW при push и «Готово». Только в
+    установленном приложении; Chrome на Android его не поддерживает.
 - **Таймер** на карточке дня (только сегодня, только с `limit_min`): оптимистичный старт/стоп,
   счёт раз в 15 секунд на клиенте; уведомление шлёт сервер, даже если приложение закрыто.
 
@@ -387,8 +399,8 @@ sequenceDiagram
 
 | Уровень | Где | Что покрыто |
 |---|---|---|
-| Unit | `packages/db/test/unit`, `apps/web/test` | даты и часовые пояса, расписание, текущий шаг, прогресс, серия, форматирование, разбор форм |
-| Integration (SQL) | `packages/db/test/integration` | уведомления (окно напоминания, лимит, таймер, тест, подписки), описание дня, пропуски, снапшоты, `mark_done` (в т. ч. задним числом и снятие), `starts_on`, операции над шагами, RLS между пользователями, одобрения, **полный OAuth-поток** (DCR → authorize → consent → token) |
+| Unit | `packages/db/test/unit`, `apps/web/test` | даты и часовые пояса, расписание, текущий шаг, прогресс, серия, форматирование, разбор форм, проверка `Origin` |
+| Integration (SQL) | `packages/db/test/integration` | уведомления (окно напоминания, время задачи, лимит, таймер, тест, подписки), описание дня, пропуски, снапшоты, `mark_done` (в т. ч. задним числом и снятие), `starts_on`, операции над шагами, RLS между пользователями, одобрения, **полный OAuth-поток** (DCR → authorize → consent → token) |
 | MCP | `apps/mcp/test` | все инструменты через in-memory клиент; HTTP-слой Worker'а: 401, metadata, поддельные токены, токены без `client_id`, OAuth-токен до и после одобрения, переходный режим; `/internal/push`: секрет, белый список хостов, расшифровка отправленного сообщения ключом «браузера» и проверка VAPID JWT |
 | Ручная проверка | браузер (Playwright) | UI экранов, PWA-манифест и SW, OAuth-согласие, push через настоящий FCM (тест и лимит) |
 
