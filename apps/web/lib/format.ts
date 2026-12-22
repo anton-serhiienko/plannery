@@ -1,3 +1,4 @@
+import type { DayEffort, SkipReason } from '@plannery/db';
 import { addDays, describeSchedule, type IsoDate } from '@plannery/db/logic';
 
 const WEEKDAY_SHORT = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'] as const;
@@ -58,6 +59,9 @@ export function parseStepLines(text: string): string[] {
     .map((line) => line.replace(/^\s*(?:\d+[.)]|[-*•])\s+/, '').trim())
     .filter((line) => line.length > 0);
 }
+
+export const SKIP_LABELS: Record<SkipReason, string> = { sick: 'Болею', rest: 'Выходной', other: 'Другое' };
+export const EFFORT_LABELS: Record<DayEffort, string> = { easy: 'Легко', normal: 'Нормально', hard: 'Тяжело' };
 
 export function pluralRu(n: number, one: string, few: string, many: string): string {
   const mod10 = n % 10;

@@ -24,6 +24,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
 
   const upcoming = tasks.filter((t) => t.plan?.starts_on && t.plan.starts_on > day);
   const doneCount = items.filter((i) => i.done).length;
+  const skippedCount = items.filter((i) => i.skip_reason).length;
   const relative = relativeDayLabel(day, today);
   const isFuture = day > today;
 
@@ -60,7 +61,11 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       {items.length > 0 ? (
         <>
           <p className="mb-3 text-sm text-muted">
-            {isFuture ? 'Предпросмотр: текущие шаги планов' : `Выполнено ${doneCount} из ${items.length}`}
+            {isFuture
+              ? 'Предпросмотр: текущие шаги планов'
+              : skippedCount === items.length
+                ? 'Все задачи дня пропущены'
+                : `Выполнено ${doneCount} из ${items.length - skippedCount}${skippedCount > 0 ? ` · пропущено ${skippedCount}` : ''}`}
           </p>
           <ul className="space-y-3">
             {items.map((item) => (

@@ -11,6 +11,9 @@ export function toUserMessage(error: unknown): string {
     if (/future date/i.test(error.message)) return 'Нельзя отметить будущий день.';
     if (/not part of today/i.test(error.message)) return 'Этой задачи сегодня нет в расписании.';
     if (/already done today/i.test(error.message)) return 'Задача уже выполнена сегодня.';
+    if (/is skipped today/i.test(error.message)) return 'Задача сегодня пропущена. Сначала верни её.';
+    if (/before skipping/i.test(error.message)) return 'День уже выполнен. Сначала сними отметку.';
+    if (/is not part of/i.test(error.message)) return 'В этот день задачи нет в расписании.';
     switch (error.kind) {
       case 'not_found':
         return 'Не найдено. Обнови страницу.';

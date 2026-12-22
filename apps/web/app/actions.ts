@@ -8,6 +8,7 @@ import {
   DbError,
   deletePushSubscription,
   deleteTask,
+  effortSchema,
   isIsoDate,
   markDone,
   oauthClientStatus,
@@ -17,6 +18,8 @@ import {
   setNotificationSettings,
   setPlan,
   setTimezone,
+  skipDay,
+  skipReasonSchema,
   startTimer,
   stepDescriptionSchema,
   stepStatusSchema,
@@ -25,6 +28,8 @@ import {
   updatePlan,
   updateTask,
   type ApprovalStatus,
+  type DayEffort,
+  type SkipReason,
   type StepOp,
 } from '@plannery/db';
 import { revalidatePath } from 'next/cache';
@@ -118,6 +123,37 @@ export async function setDoneAction(taskId: string, date: string, done: boolean)
   } catch (error) {
     return { error: toUserMessage(error) };
   }
+  revalidateTask(taskId);
+  return { ok: true };
+}
+
+/** `reason: null` takes the skip back. */
+export async function skipDayAction(taskId: string, date: string, reason: SkipReason | null): Promise<ActionState> {
+  const { supabase, userId } = await requireSession();
+  try {
+    await skipDay(supabase, userId, {
+      taskId: uuid.parse(taskId),
+      date: isoDate.parse(date),
+      reason: skipReasonSchema.nullable().parse(reason),
+    });
+  } catch (error) {
+    return { error: toUserMessage(error) };
+  }
+  revalidateTask(taskId);
+  return { ok: true };
+}
+
+/** `effort: null` clears it. A direct update (under RLS), like the note: mark_done cannot clear a value. */
+export async function saveEffortAction(taskId: string, date: string, effort: DayEffort | null): Promise<ActionState> {
+  const { supabase, userId } = await requireSession();
+  const { error } = await supabase
+    .from('day_entries')
+    .update({ effort: effortSchema.nullable().parse(effort) })
+    .eq('user_id', userId)
+    .eq('task_id', uuid.parse(taskId))
+    .eq('date', isoDate.parse(date))
+    .eq('done', true);
+  if (error) return { error: 'Не удалось сохранить оценку.' };
   revalidateTask(taskId);
   return { ok: true };
 }

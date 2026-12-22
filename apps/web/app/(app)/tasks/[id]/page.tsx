@@ -12,13 +12,22 @@ import {
 } from '@/app/actions';
 import { ActionForm } from '@/components/ActionForm';
 import { DeleteTaskButton } from '@/components/DeleteTaskButton';
+import { LinkText } from '@/components/LinkText';
 import { ProgressBar } from '@/components/ProgressBar';
 import { StepList } from '@/components/StepList';
 import { SubmitButton } from '@/components/SubmitButton';
 import { TaskFields } from '@/components/TaskFields';
 import { cardClass, inputClass, labelClass } from '@/components/ui';
 import { requireSession } from '@/lib/auth';
-import { formatDayShort, formatMinutes, pluralRu, relativeDayLabel, scheduleLabel } from '@/lib/format';
+import {
+  EFFORT_LABELS,
+  formatDayShort,
+  formatMinutes,
+  pluralRu,
+  relativeDayLabel,
+  scheduleLabel,
+  SKIP_LABELS,
+} from '@/lib/format';
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -148,15 +157,23 @@ export default async function TaskPage({ params }: Params) {
             {progress.recent.map((d) => (
               <li key={d.date} className="flex gap-3 rounded-xl bg-surface px-3 py-2.5">
                 <span aria-hidden="true" className={`mt-0.5 text-sm ${d.done ? 'text-accent' : 'text-faint'}`}>
-                  {d.done ? '✓' : '·'}
+                  {d.done ? '✓' : d.skip_reason ? '–' : '·'}
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="text-xs text-faint">
                     {relativeDayLabel(d.date, today) ?? formatDayShort(d.date, today)}
-                    <span className="sr-only">{d.done ? ', выполнено' : ', не выполнено'}</span>
+                    {d.skip_reason ? ` · пропущено: ${SKIP_LABELS[d.skip_reason].toLowerCase()}` : ''}
+                    {d.effort ? ` · ${EFFORT_LABELS[d.effort].toLowerCase()}` : ''}
+                    {d.skip_reason ? null : <span className="sr-only">{d.done ? ', выполнено' : ', не выполнено'}</span>}
                   </p>
-                  <p className={`text-sm wrap-break-word ${d.done ? '' : 'text-muted'}`}>{d.description}</p>
-                  {d.note ? <p className="mt-1 text-sm text-muted italic wrap-break-word">{d.note}</p> : null}
+                  <p className={`text-sm wrap-break-word ${d.done ? '' : 'text-muted'}`}>
+                    <LinkText text={d.description} />
+                  </p>
+                  {d.note ? (
+                    <p className="mt-1 text-sm text-muted italic wrap-break-word">
+                      <LinkText text={d.note} />
+                    </p>
+                  ) : null}
                 </div>
               </li>
             ))}

@@ -3,6 +3,7 @@
 import type { PlanStep } from '@plannery/db';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import type { ActionState } from '@/lib/errors';
+import { LinkText } from './LinkText';
 import { inputClass } from './ui';
 
 type StepAction = (prev: ActionState, formData: FormData) => Promise<ActionState>;
@@ -142,7 +143,7 @@ function StepRow({
           ) : (
             <p className={`text-sm leading-snug wrap-break-word ${tone}`}>
               {isCurrent ? <span className="mr-1 text-xs font-semibold text-accent">Сейчас ·</span> : null}
-              {step.description}
+              <LinkText text={step.description} />
             </p>
           )}
 

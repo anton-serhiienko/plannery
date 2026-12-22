@@ -1,11 +1,19 @@
 'use client';
 
-import type { DayItem } from '@plannery/db';
+import type { DayEffort, DayItem, SkipReason } from '@plannery/db';
 import Link from 'next/link';
 import { useOptimistic, useState, useTransition } from 'react';
-import { saveNoteAction, setDoneAction } from '@/app/actions';
+import { saveEffortAction, saveNoteAction, setDoneAction, skipDayAction } from '@/app/actions';
+import type { ActionState } from '@/lib/errors';
+import { EFFORT_LABELS, SKIP_LABELS } from '@/lib/format';
+import { LinkText } from './LinkText';
 import { TaskTimer } from './TaskTimer';
 import { cardClass, inputClass } from './ui';
+
+const SKIP_REASONS: readonly SkipReason[] = ['sick', 'rest', 'other'];
+const EFFORTS: readonly DayEffort[] = ['easy', 'normal', 'hard'];
+
+const chipClass = 'h-11 rounded-xl px-3 text-sm transition disabled:opacity-60';
 
 interface DayCardProps {
   item: DayItem;
@@ -19,6 +27,8 @@ interface DayCardProps {
 export function DayCard({ item, date, readOnly, isToday }: DayCardProps) {
   const [optimisticDone, setOptimisticDone] = useOptimistic(item.done);
   const [pending, startTransition] = useTransition();
+  const [optimisticEffort, setOptimisticEffort] = useOptimistic(item.effort);
+  const [skipOpen, setSkipOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [noteOpen, setNoteOpen] = useState(Boolean(item.note));
   const [note, setNote] = useState(item.note ?? '');
@@ -31,6 +41,27 @@ export function DayCard({ item, date, readOnly, isToday }: DayCardProps) {
       setOptimisticDone(next);
       const result = await setDoneAction(item.task_id, date, next);
       if (result && 'error' in result) setError(result.error);
+    });
+  }
+
+  function run(action: () => Promise<ActionState>) {
+    setError(null);
+    startTransition(async () => {
+      try {
+        const result = await action();
+        if (result && 'error' in result) setError(result.error);
+        else setSkipOpen(false);
+      } catch {
+        setError('Не удалось сохранить. Проверь соединение.');
+      }
+    });
+  }
+
+  function setEffort(value: DayEffort) {
+    const next = optimisticEffort === value ? null : value;
+    run(() => {
+      setOptimisticEffort(next);
+      return saveEffortAction(item.task_id, date, next);
     });
   }
 
@@ -51,6 +82,9 @@ export function DayCard({ item, date, readOnly, isToday }: DayCardProps) {
       setNoteStatus('idle');
     }
   }
+
+  // Marking a skipped day done removes the skip.
+  const skipReason = optimisticDone ? null : item.skip_reason;
 
   const step =
     item.step_position !== null && item.steps_total > 0
@@ -96,9 +130,42 @@ export function DayCard({ item, date, readOnly, isToday }: DayCardProps) {
               <span className="shrink-0 text-sm text-muted">{item.duration_min} мин</span>
             ) : null}
           </div>
-          <p className={`mt-1 leading-snug wrap-break-word ${optimisticDone ? 'text-muted' : ''}`}>{item.description}</p>
+          <p className={`mt-1 leading-snug wrap-break-word ${optimisticDone || skipReason ? 'text-muted' : ''}`}>
+            <LinkText text={item.description} />
+          </p>
           {step ? <p className="mt-1 text-xs text-faint">{step}</p> : null}
-          {item.limit_min && isToday ? (
+          {skipReason ? (
+            <div className="mt-1 flex items-center gap-2 text-sm text-muted">
+              <span>Пропущено · {SKIP_LABELS[skipReason].toLowerCase()}</span>
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() => run(() => skipDayAction(item.task_id, date, null))}
+                className="min-h-11 px-2 text-accent disabled:opacity-60"
+              >
+                Вернуть
+              </button>
+            </div>
+          ) : null}
+          {optimisticDone && !readOnly ? (
+            <div role="group" aria-label={`Как прошло: ${item.title}`} className="mt-3 flex flex-wrap gap-1.5">
+              {EFFORTS.map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={optimisticEffort === value}
+                  disabled={pending}
+                  onClick={() => setEffort(value)}
+                  className={`${chipClass} ${
+                    optimisticEffort === value ? 'bg-accent text-accent-fg' : 'bg-surface-2 text-muted hover:text-fg'
+                  }`}
+                >
+                  {EFFORT_LABELS[value]}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          {item.limit_min && isToday && !skipReason ? (
             <TaskTimer
               taskId={item.task_id}
               title={item.title}
@@ -135,6 +202,33 @@ export function DayCard({ item, date, readOnly, isToday }: DayCardProps) {
               className="-ml-2 mt-1 min-h-11 px-2 text-sm text-muted hover:text-fg"
             >
               + Заметка
+            </button>
+          )}
+
+          {readOnly || optimisticDone || skipReason ? null : skipOpen ? (
+            <div role="group" aria-label={`Причина пропуска: ${item.title}`} className="mt-1 flex flex-wrap gap-1.5">
+              {SKIP_REASONS.map((reason) => (
+                <button
+                  key={reason}
+                  type="button"
+                  disabled={pending}
+                  onClick={() => run(() => skipDayAction(item.task_id, date, reason))}
+                  className={`${chipClass} bg-surface-2 text-muted hover:text-fg`}
+                >
+                  {SKIP_LABELS[reason]}
+                </button>
+              ))}
+              <button type="button" onClick={() => setSkipOpen(false)} className={`${chipClass} text-faint hover:text-fg`}>
+                Отмена
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setSkipOpen(true)}
+              className="-ml-2 min-h-11 px-2 text-sm text-muted hover:text-fg"
+            >
+              Пропустить день
             </button>
           )}
 
