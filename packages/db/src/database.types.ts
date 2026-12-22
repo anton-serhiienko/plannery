@@ -7,14 +7,14 @@ export type Database = {
           Tables: {
             "day_entries": {
                   Row: {
-                    "created_at": string,"date": string,"description_snapshot": string,"done": boolean,"done_at": string | null,"id": string,"note": string | null,"plan_step_id": string | null,"task_id": string,"timer_elapsed_sec": number,"timer_notified_at": string | null,"timer_started_at": string | null,"updated_at": string,"user_id": string
+                    "created_at": string,"date": string,"description_snapshot": string,"done": boolean,"done_at": string | null,"effort": Database["public"]['Enums']["day_effort"] | null,"id": string,"note": string | null,"plan_step_id": string | null,"skip_reason": Database["public"]['Enums']["skip_reason"] | null,"task_id": string,"timer_elapsed_sec": number,"timer_notified_at": string | null,"timer_started_at": string | null,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"date": string,"description_snapshot": string,"done"?: boolean,"done_at"?: string | null,"id"?: string,"note"?: string | null,"plan_step_id"?: string | null,"task_id": string,"timer_elapsed_sec"?: number,"timer_notified_at"?: string | null,"timer_started_at"?: string | null,"updated_at"?: string,"user_id"?: string
+                    "created_at"?: string,"date": string,"description_snapshot": string,"done"?: boolean,"done_at"?: string | null,"effort"?: Database["public"]['Enums']["day_effort"] | null,"id"?: string,"note"?: string | null,"plan_step_id"?: string | null,"skip_reason"?: Database["public"]['Enums']["skip_reason"] | null,"task_id": string,"timer_elapsed_sec"?: number,"timer_notified_at"?: string | null,"timer_started_at"?: string | null,"updated_at"?: string,"user_id"?: string
                   }
                   Update: {
-                    "created_at"?: string,"date"?: string,"description_snapshot"?: string,"done"?: boolean,"done_at"?: string | null,"id"?: string,"note"?: string | null,"plan_step_id"?: string | null,"task_id"?: string,"timer_elapsed_sec"?: number,"timer_notified_at"?: string | null,"timer_started_at"?: string | null,"updated_at"?: string,"user_id"?: string
+                    "created_at"?: string,"date"?: string,"description_snapshot"?: string,"done"?: boolean,"done_at"?: string | null,"effort"?: Database["public"]['Enums']["day_effort"] | null,"id"?: string,"note"?: string | null,"plan_step_id"?: string | null,"skip_reason"?: Database["public"]['Enums']["skip_reason"] | null,"task_id"?: string,"timer_elapsed_sec"?: number,"timer_notified_at"?: string | null,"timer_started_at"?: string | null,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -171,12 +171,15 @@ isOneToOne: false
                            },
 "get_day":
 { Args: { "p_date"?: string,"p_user_id"?: string }; Returns: {
-              "date": string,"description": string,"done": boolean,"done_at": string,"duration_min": number,"entry_id": string,"is_scheduled": boolean,"limit_min": number,"note": string,"plan_starts_on": string,"plan_step_id": string,"schedule_days": (number)[],"step_position": number,"steps_done": number,"steps_total": number,"task_id": string,"timer_elapsed_sec": number,"timer_started_at": string,"title": string
+              "date": string,"description": string,"done": boolean,"done_at": string,"duration_min": number,"effort": Database["public"]['Enums']["day_effort"],"entry_id": string,"is_scheduled": boolean,"limit_min": number,"note": string,"plan_starts_on": string,"plan_step_id": string,"schedule_days": (number)[],"skip_reason": Database["public"]['Enums']["skip_reason"],"step_position": number,"steps_done": number,"steps_total": number,"task_id": string,"timer_elapsed_sec": number,"timer_started_at": string,"title": string
             }[]
                            },
+"get_review":
+{ Args: { "p_from"?: string,"p_to"?: string,"p_user_id"?: string }; Returns: Json
+                           },
 "mark_done":
-{ Args: { "p_date"?: string,"p_done"?: boolean,"p_note"?: string,"p_task_id": string,"p_user_id"?: string }; Returns: {
-              "changed": boolean,"date": string,"description": string,"done": boolean,"entry_id": string,"next_step_description": string,"next_step_position": number,"note": string,"step_consumed": boolean,"step_id": string,"step_position": number,"step_reverted": boolean
+{ Args: { "p_date"?: string,"p_done"?: boolean,"p_effort"?: Database["public"]['Enums']["day_effort"],"p_note"?: string,"p_task_id": string,"p_user_id"?: string }; Returns: {
+              "changed": boolean,"date": string,"description": string,"done": boolean,"effort": Database["public"]['Enums']["day_effort"],"entry_id": string,"next_step_description": string,"next_step_position": number,"note": string,"step_consumed": boolean,"step_id": string,"step_position": number,"step_reverted": boolean
             }[]
                            },
 "oauth_client_status":
@@ -207,6 +210,11 @@ isOneToOne: false
 "set_plan":
 { Args: { "p_goal": string,"p_starts_on"?: string,"p_steps": (string)[],"p_task_id": string,"p_user_id"?: string }; Returns: Json
                            },
+"skip_day":
+{ Args: { "p_date"?: string,"p_note"?: string,"p_reason"?: Database["public"]['Enums']["skip_reason"],"p_skip"?: boolean,"p_task_id": string,"p_user_id"?: string }; Returns: {
+              "changed": boolean,"date": string,"description": string,"entry_id": string,"note": string,"skip_reason": Database["public"]['Enums']["skip_reason"]
+            }[]
+                           },
 "start_timer":
 { Args: { "p_task_id": string,"p_user_id"?: string }; Returns: {
               "entry_id": string,"limit_min": number,"timer_elapsed_sec": number,"timer_started_at": string
@@ -219,7 +227,7 @@ isOneToOne: false
                            }
           }
           Enums: {
-            "approval_status": "pending"|"approved"|"blocked","step_status": "pending"|"done"|"skipped"
+            "approval_status": "pending"|"approved"|"blocked","day_effort": "easy"|"normal"|"hard","skip_reason": "sick"|"rest"|"other","step_status": "pending"|"done"|"skipped"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -335,7 +343,7 @@ export type CompositeTypes<
 export const Constants = {
   "public": {
           Enums: {
-            "approval_status": ["pending", "approved", "blocked"],"step_status": ["pending", "done", "skipped"]
+            "approval_status": ["pending", "approved", "blocked"],"day_effort": ["easy", "normal", "hard"],"skip_reason": ["sick", "rest", "other"],"step_status": ["pending", "done", "skipped"]
           }
         }
 } as const

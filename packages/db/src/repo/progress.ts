@@ -1,15 +1,27 @@
 import type { PlanneryClient } from '../client';
 import { unwrap } from '../errors';
-import { DEFAULT_TIMEZONE, todayIn } from '../logic/dates';
+import { DEFAULT_TIMEZONE, todayIn, type IsoDate } from '../logic/dates';
 import { computeStreak } from '../logic/streak';
 import { getTask } from './tasks';
-import type { DayHistoryEntry, TaskProgress } from './types';
+import type { DayHistoryEntry, Review, TaskProgress } from './types';
 
 export async function getUserTimezone(client: PlanneryClient, userId: string): Promise<string> {
   const row = unwrap(
     await client.from('profiles').select('timezone').eq('user_id', userId).maybeSingle(),
   );
   return row?.timezone ?? DEFAULT_TIMEZONE;
+}
+
+/** Every task between two local dates (inclusive). Default: the last 7 days; at most 92 days. */
+export async function getReview(
+  client: PlanneryClient,
+  userId: string,
+  period: { from?: IsoDate; to?: IsoDate } = {},
+): Promise<Review> {
+  const args: { p_user_id: string; p_from?: string; p_to?: string } = { p_user_id: userId };
+  if (period.from !== undefined) args.p_from = period.from;
+  if (period.to !== undefined) args.p_to = period.to;
+  return unwrap(await client.rpc('get_review', args)) as unknown as Review;
 }
 
 export async function getProgress(
@@ -25,7 +37,16 @@ export async function getProgress(
   ]);
   const today = todayIn(timezone, options.now);
 
-  const [doneRows, recentRows, doneCount] = await Promise.all([
+  const [skippedRows, doneRows, recentRows, doneCount] = await Promise.all([
+    client
+      .from('day_entries')
+      .select('date')
+      .eq('user_id', userId)
+      .eq('task_id', taskId)
+      .not('skip_reason', 'is', null)
+      .lte('date', today)
+      .order('date', { ascending: false })
+      .limit(1000),
     client
       .from('day_entries')
       .select('date')
@@ -37,7 +58,7 @@ export async function getProgress(
       .limit(1000),
     client
       .from('day_entries')
-      .select('date, description_snapshot, done, note, done_at')
+      .select('date, description_snapshot, done, note, done_at, skip_reason, effort')
       .eq('user_id', userId)
       .eq('task_id', taskId)
       .lte('date', today)
@@ -58,7 +79,10 @@ export async function getProgress(
     done: r.done,
     note: r.note,
     done_at: r.done_at,
+    skip_reason: r.skip_reason,
+    effort: r.effort,
   }));
+  const skippedDates = unwrap(skippedRows).map((r) => r.date);
   if (doneCount.error) unwrap(doneCount);
 
   return {
@@ -75,7 +99,7 @@ export async function getProgress(
     plan: task.progress,
     current_step: task.current_step,
     today,
-    streak_days: computeStreak({ doneDates, scheduleDays: task.schedule_days, today }),
+    streak_days: computeStreak({ doneDates, skippedDates, scheduleDays: task.schedule_days, today }),
     done_days_total: doneCount.count ?? 0,
     recent,
   };

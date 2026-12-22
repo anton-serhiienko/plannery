@@ -14,6 +14,8 @@ export const durationSchema = z.number().int().min(1).max(1440);
 export const stepDescriptionSchema = z.string().trim().min(1).max(2000);
 export const noteSchema = z.string().trim().max(4000);
 export const stepStatusSchema = z.enum(['pending', 'done', 'skipped']);
+export const skipReasonSchema = z.enum(['sick', 'rest', 'other']);
+export const effortSchema = z.enum(['easy', 'normal', 'hard']);
 
 /** Target a step either by id or by its current 1-based position. */
 const stepRef = {

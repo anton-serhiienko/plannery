@@ -1,6 +1,10 @@
+import type { Database } from '../database.types';
 import type { IsoDate } from '../logic/dates';
 import type { PlanProgress, StepStatus } from '../logic/plan';
 import type { ScheduleInput } from '../logic/schedule';
+
+export type SkipReason = Database['public']['Enums']['skip_reason'];
+export type DayEffort = Database['public']['Enums']['day_effort'];
 
 export interface PlanStep {
   id: string;
@@ -58,6 +62,53 @@ export interface DayItem {
   timer_started_at: string | null;
   /** Seconds accumulated before `timer_started_at` (earlier start/stop rounds). */
   timer_elapsed_sec: number;
+  /** Set when the day was skipped on purpose; never set on a done day. */
+  skip_reason: SkipReason | null;
+  /** How hard the done day felt. */
+  effort: DayEffort | null;
+}
+
+export interface SkipDayResult {
+  entry_id: string;
+  date: IsoDate;
+  /** null = not skipped (the skip was taken back). */
+  skip_reason: SkipReason | null;
+  note: string | null;
+  description: string;
+  changed: boolean;
+}
+
+export type ReviewDayStatus = 'done' | 'skipped' | 'missed' | 'open';
+
+/** One day of a task in a review; absent fields are not set. */
+export interface ReviewDay {
+  date: IsoDate;
+  /** open = today, not done yet. */
+  status: ReviewDayStatus;
+  /** Only for done days. */
+  description?: string;
+  skip_reason?: SkipReason;
+  effort?: DayEffort;
+  note?: string;
+}
+
+export interface ReviewTask {
+  task_id: string;
+  title: string;
+  done: number;
+  skipped: number;
+  missed: number;
+  open: number;
+  effort: Record<DayEffort, number>;
+  /** Minutes on the timer. */
+  spent_min: number;
+  days: ReviewDay[];
+}
+
+export interface Review {
+  from: IsoDate;
+  to: IsoDate;
+  tasks: ReviewTask[];
 }
 
 export interface MarkDoneResult {
@@ -76,6 +127,7 @@ export interface MarkDoneResult {
   step_reverted: boolean;
   next_step_position: number | null;
   next_step_description: string | null;
+  effort: DayEffort | null;
 }
 
 export interface StepSnapshot {
@@ -113,6 +165,8 @@ export interface DayHistoryEntry {
   done: boolean;
   note: string | null;
   done_at: string | null;
+  skip_reason: SkipReason | null;
+  effort: DayEffort | null;
 }
 
 export interface TaskProgress {

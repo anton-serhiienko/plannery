@@ -43,6 +43,17 @@ describe('computeStreak', () => {
     ).toBe(3);
   });
 
+  it('a skipped day neither breaks nor extends the streak', () => {
+    expect(
+      computeStreak({
+        doneDates: ['2026-12-06', '2026-12-04'],
+        skippedDates: ['2026-12-07', '2026-12-05'],
+        scheduleDays: DAILY,
+        today: '2026-12-07',
+      }),
+    ).toBe(2);
+  });
+
   it('is zero with no history', () => {
     expect(computeStreak({ doneDates: [], scheduleDays: DAILY, today: '2026-12-07' })).toBe(0);
   });
