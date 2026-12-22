@@ -5,6 +5,7 @@ import {
   listTasks,
   scheduleSchema,
   taskTitleSchema,
+  timesPerWeekSchema,
   updateTask,
   type TaskWithPlan,
 } from '@plannery/db';
@@ -23,6 +24,7 @@ export function presentTask(task: TaskWithPlan, includeSteps: boolean) {
     duration_min: task.duration_min,
     limit_min: task.limit_min,
     schedule: task.schedule,
+    times_per_week: task.times_per_week,
     is_active: task.is_active,
     goal: task.plan?.goal ?? null,
     plan_starts_on: task.plan?.starts_on ?? null,
@@ -76,22 +78,30 @@ export function registerTaskTools(server: McpServer, deps: ToolDeps): void {
         'Create a new recurring task (e.g. "Испанский", 20 min, daily). It starts without a plan; ' +
         'add one with set_plan. Check list_tasks first so you do not create a duplicate. ' +
         'limit_min is an optional daily cap ("no more than 1.5 h a day" = 90): the user runs a timer in ' +
-        'the app and gets a "take a break" push when it is reached.',
+        'the app and gets a "take a break" push when it is reached. For "3 times a week, any day" keep ' +
+        'schedule daily and set times_per_week: 3; for fixed days ("Mon, Wed, Fri") use schedule instead.',
       inputSchema: z.object({
         title: taskTitleSchema.describe('Short task name in the user\'s language.'),
         duration_min: durationSchema.optional().describe('Planned minutes per day.'),
         limit_min: durationSchema.optional().describe('Daily time cap in minutes (optional).'),
         schedule: scheduleInput.default('daily'),
+        times_per_week: timesPerWeekSchema
+          .optional()
+          .describe(
+            'Weekly goal: the task is shown on the scheduled days until it is done this many times in the ' +
+              'week (Mon–Sun). At most the number of scheduled days. Omit = every scheduled day.',
+          ),
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
-    ({ title, duration_min, limit_min, schedule }) =>
+    ({ title, duration_min, limit_min, schedule, times_per_week }) =>
       safely(async () => {
         const task = await createTask(deps.client, deps.userId, {
           title,
           duration_min: duration_min ?? null,
           limit_min: limit_min ?? null,
           schedule,
+          times_per_week: times_per_week ?? null,
         });
         return jsonResult({ created: presentTask(task, false) });
       }),
@@ -102,14 +112,18 @@ export function registerTaskTools(server: McpServer, deps: ToolDeps): void {
     {
       title: 'Update task',
       description:
-        'Change a task\'s title, duration, daily time limit or schedule, or deactivate it (is_active: false) to hide it from ' +
-        'the daily list while keeping its plan and history. Returns the values before and after.',
+        'Change a task\'s title, duration, daily time limit, schedule or weekly goal, or deactivate it (is_active: false) to hide it from ' +
+        'the daily list while keeping its plan and history. For a break from ALL tasks (vacation) use set_pause. Returns the values before and after.',
       inputSchema: z.object({
         task: taskRefSchema,
         title: taskTitleSchema.optional(),
         duration_min: durationSchema.nullable().optional().describe('Minutes per day; null clears it.'),
         limit_min: durationSchema.nullable().optional().describe('Daily time cap in minutes; null removes it.'),
         schedule: scheduleInput.optional(),
+        times_per_week: timesPerWeekSchema
+          .nullable()
+          .optional()
+          .describe('Weekly goal (see create_task); null = every scheduled day.'),
         is_active: z.boolean().optional().describe('false = deactivate, true = reactivate.'),
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -122,6 +136,7 @@ export function registerTaskTools(server: McpServer, deps: ToolDeps): void {
         if (patch.duration_min !== undefined) input.duration_min = patch.duration_min;
         if (patch.limit_min !== undefined) input.limit_min = patch.limit_min;
         if (patch.schedule !== undefined) input.schedule = patch.schedule;
+        if (patch.times_per_week !== undefined) input.times_per_week = patch.times_per_week;
         if (patch.is_active !== undefined) input.is_active = patch.is_active;
         const { before, after } = await updateTask(deps.client, deps.userId, taskId, input);
         return jsonResult({ before: presentTask(before, false), after: presentTask(after, false) });

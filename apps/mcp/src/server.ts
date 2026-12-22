@@ -21,6 +21,9 @@ Typical flows:
 - "I'm sick today" / "skip Spanish today" -> skip_day. The plan stays put and the streak is kept.
 - "No more than 1.5 h of Spanish a day" -> update_task(limit_min: 90). The user starts a timer in the app
   and gets a push when the limit is reached; get_today shows spent_min.
+- "I'm on vacation until January 5" -> set_pause(until). "I'm back" -> set_pause(paused: false).
+- "Gym 3 times a week, any day" -> create_task or update_task with times_per_week: 3. The streak is then
+  counted in weeks.
 Steps may contain http(s) links (a video, an article): the app makes them tappable. Use only links you
 know are real.
 Tasks can be referenced by id or exact title. set_plan over an existing plan and step deletions are

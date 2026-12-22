@@ -61,7 +61,7 @@ describe('MCP tools', () => {
     }
   });
 
-  it('exposes the eleven tools with annotations', async () => {
+  it('exposes the twelve tools with annotations', async () => {
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
       'create_task',
@@ -70,6 +70,7 @@ describe('MCP tools', () => {
       'get_today',
       'list_tasks',
       'mark_done',
+      'set_pause',
       'set_plan',
       'skip_day',
       'update_plan',
@@ -237,6 +238,27 @@ describe('MCP tools', () => {
     const bad = await call('get_review', { from: '2020-01-01' });
     expect(bad.isError).toBe(true);
     expect(bad.text).toMatch(/at most 92 days/);
+  });
+
+  it('supports a weekly goal and a pause of all tasks', async () => {
+    const created = await call('create_task', { title: 'Зал', times_per_week: 1 });
+    expect(created.json.created).toMatchObject({ schedule: 'daily', times_per_week: 1 });
+    const gym = async () =>
+      (await call('get_today')).json.tasks.find((t: { title: string }) => t.title === 'Зал');
+    expect(await gym()).toMatchObject({ week: '0 of 1' });
+    await call('mark_done', { task: 'Зал' });
+    expect(await gym()).toMatchObject({ done: true, week: '1 of 1' });
+    expect((await call('get_progress', { task: 'Зал' })).json).toMatchObject({ streak_days: null, streak_weeks: 1 });
+    expect((await call('update_task', { task: 'Зал', times_per_week: null })).json.after.times_per_week).toBeNull();
+    expect((await call('update_task', { task: 'Зал', times_per_week: 5, schedule: [1, 2] })).isError).toBe(true);
+
+    const paused = await call('set_pause', { until: '2999-01-05' });
+    expect(paused.json).toMatchObject({ pause: { ends_on: '2999-01-05' }, replaced: null });
+    const day = await call('get_today');
+    expect(day.json.paused).toMatchObject({ ends_on: '2999-01-05' });
+    expect(day.json.tasks.every((t: { done: boolean }) => t.done)).toBe(true);
+    expect((await call('set_pause', { paused: false })).json.ended).toMatchObject({ ends_on: '2999-01-05' });
+    expect((await call('get_today')).json.paused).toBeUndefined();
   });
 
   it('rejects a malformed start date', async () => {

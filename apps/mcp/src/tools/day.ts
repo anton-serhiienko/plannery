@@ -1,13 +1,17 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import {
   effortSchema,
+  endPause,
   getDay,
   getProgress,
   getReview,
   getUserTimezone,
+  isPausedOn,
+  listPauses,
   listTasks,
   markDone,
   noteSchema,
+  setPause,
   skipDay,
   skipReasonSchema,
   todayIn,
@@ -31,19 +35,22 @@ export function registerDayTools(server: McpServer, deps: ToolDeps): void {
         'Tasks scheduled for today (or for the given date) with the description of the day and whether ' +
         'each is done. The description is the current plan step; a missed day does not advance the plan. ' +
         'Future dates are a preview of the current step. Tasks whose plan starts after the date are ' +
-        'listed separately under "upcoming".',
+        'listed separately under "upcoming". A task with a weekly goal shows "week" (done of goal) and ' +
+        'disappears until Monday once the goal is met. "paused" means all tasks are on a break that day.',
       inputSchema: z.object({ date: optionalDateSchema }),
       // Lazily creates day records, but has no visible side effects for the user.
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     ({ date }) =>
       safely(async () => {
-        const [items, tasks, timezone] = await Promise.all([
+        const [items, tasks, timezone, pauses] = await Promise.all([
           getDay(deps.client, deps.userId, date),
           listTasks(deps.client, deps.userId),
           getUserTimezone(deps.client, deps.userId),
+          listPauses(deps.client, deps.userId),
         ]);
         const day = items[0]?.date ?? date ?? todayIn(timezone);
+        const pause = pauses.find((p) => isPausedOn([p], day));
         const upcoming = tasks
           .filter((t) => t.plan?.starts_on && t.plan.starts_on > day)
           .map((t) => ({ task_id: t.id, title: t.title, plan_starts_on: t.plan?.starts_on }));
@@ -66,11 +73,13 @@ export function registerDayTools(server: McpServer, deps: ToolDeps): void {
               : {}),
             description: i.description,
             step: i.step_position === null ? null : `${i.step_position} of ${i.steps_total}`,
+            ...(i.times_per_week !== null ? { week: `${i.week_done ?? 0} of ${i.times_per_week}` } : {}),
             done: i.done,
             ...(i.skip_reason ? { skip_reason: i.skip_reason } : {}),
             ...(i.effort ? { effort: i.effort } : {}),
             note: i.note,
           })),
+          ...(pause ? { paused: pause } : {}),
           ...(upcoming.length > 0 ? { upcoming } : {}),
         });
       }),
@@ -162,6 +171,37 @@ export function registerDayTools(server: McpServer, deps: ToolDeps): void {
   );
 
   server.registerTool(
+    'set_pause',
+    {
+      title: 'Pause or resume all tasks',
+      description:
+        'Pause ALL tasks for a break such as a vacation: on paused days there are no tasks and no reminders, ' +
+        'plans stay where they are and streaks are kept. There is one current or upcoming pause: calling ' +
+        'this again replaces it (the response shows the old one under "replaced"); without "from" a running ' +
+        'pause keeps its start, so "extend it until Sunday" needs only "until". Dates fully in the past ' +
+        'record a break that already happened. Pass paused: false to resume today or cancel an upcoming ' +
+        'pause. For one task on one day use skip_day; to stop one task use update_task(is_active: false).',
+      inputSchema: z.object({
+        paused: z.boolean().default(true).describe('false = resume (from/until are ignored).'),
+        from: optionalDateSchema.describe('First paused local date YYYY-MM-DD. Omit for today.'),
+        until: optionalDateSchema.describe('Last paused local date YYYY-MM-DD, inclusive. Omit = until resumed.'),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    ({ paused, from, until }) =>
+      safely(async () =>
+        jsonResult(
+          paused
+            ? await setPause(deps.client, deps.userId, {
+                ...(from !== undefined ? { from } : {}),
+                ...(until !== undefined ? { until } : {}),
+              })
+            : await endPause(deps.client, deps.userId),
+        ),
+      ),
+  );
+
+  server.registerTool(
     'get_review',
     {
       title: 'Review a period',
@@ -170,7 +210,9 @@ export function registerDayTools(server: McpServer, deps: ToolDeps): void {
         'tasks at once: per task the number of done, skipped and missed days, effort counts, minutes on the ' +
         'timer, and every day with its status, step description, effort and note. "open" = today, not done ' +
         'yet. Use it for "review my week" and before suggesting plan changes: many hard or missed days ' +
-        'suggest smaller steps, many easy ones a faster pace. The current schedule is applied to past days, ' +
+        'suggest smaller steps, many easy ones a faster pace. Tasks with a weekly goal have no missed days: ' +
+        'look at "weeks" (met, missed, open = current week, exempt = not met, but a pause or the start of ' +
+        'the task took away some days). "pauses" lists breaks from all tasks. The current schedule is applied to past days, ' +
         'so after a recent schedule change "missed" may be inaccurate for earlier days.',
       inputSchema: z.object({
         from: optionalDateSchema.describe('First local date YYYY-MM-DD. Omit for 6 days before "to".'),
@@ -195,7 +237,7 @@ export function registerDayTools(server: McpServer, deps: ToolDeps): void {
       title: 'Get progress',
       description:
         'Progress of one task: steps done out of total, the current step, the streak of consecutive ' +
-        'scheduled days done, the plan start date, and the most recent days with their notes. Use it ' +
+        'scheduled days done (streak_weeks instead for a task with a weekly goal), the plan start date, and the most recent days with their notes. Use it ' +
         'before adjusting a plan.',
       inputSchema: z.object({
         task: taskRefSchema,
