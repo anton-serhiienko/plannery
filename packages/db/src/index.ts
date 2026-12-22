@@ -7,6 +7,7 @@ export * from './repo/types';
 export * from './repo/tasks';
 export * from './repo/day';
 export * from './repo/plans';
+export * from './repo/pauses';
 export * from './repo/progress';
 export * from './repo/admin';
 export * from './repo/notifications';

@@ -5,7 +5,7 @@ import { describeSchedule, normalizeSchedule, type ScheduleInput } from '../logi
 import type { Plan, PlanStep, TaskWithPlan } from './types';
 
 const TASK_SELECT =
-  'id, title, duration_min, limit_min, schedule_days, is_active, created_at, updated_at, ' +
+  'id, title, duration_min, limit_min, schedule_days, times_per_week, is_active, created_at, updated_at, ' +
   'plans(id, goal, starts_on, updated_at, plan_steps(id, position, description, status, done_at))';
 
 interface RawPlan {
@@ -22,6 +22,7 @@ interface RawTask {
   duration_min: number | null;
   limit_min: number | null;
   schedule_days: number[];
+  times_per_week: number | null;
   is_active: boolean;
   created_at: string;
   updated_at: string;
@@ -47,6 +48,7 @@ function toTaskWithPlan(raw: RawTask): TaskWithPlan {
     limit_min: raw.limit_min,
     schedule_days: raw.schedule_days,
     schedule: describeSchedule(raw.schedule_days),
+    times_per_week: raw.times_per_week,
     is_active: raw.is_active,
     created_at: raw.created_at,
     updated_at: raw.updated_at,
@@ -90,6 +92,8 @@ export interface CreateTaskInput {
   /** Daily time cap in minutes; null = no limit. */
   limit_min?: number | null;
   schedule?: ScheduleInput;
+  /** Weekly goal on any of the scheduled days; null = every scheduled day. */
+  times_per_week?: number | null;
 }
 
 export async function createTask(
@@ -106,6 +110,7 @@ export async function createTask(
         duration_min: input.duration_min ?? null,
         limit_min: input.limit_min ?? null,
         schedule_days: normalizeSchedule(input.schedule ?? 'daily'),
+        times_per_week: input.times_per_week ?? null,
       })
       .select('id')
       .single(),
@@ -119,6 +124,8 @@ export interface UpdateTaskInput {
   /** Daily time cap in minutes; null = no limit. */
   limit_min?: number | null;
   schedule?: ScheduleInput;
+  /** Weekly goal on any of the scheduled days; null = every scheduled day. */
+  times_per_week?: number | null;
   is_active?: boolean;
 }
 
@@ -134,12 +141,14 @@ export async function updateTask(
     duration_min?: number | null;
     limit_min?: number | null;
     schedule_days?: number[];
+    times_per_week?: number | null;
     is_active?: boolean;
   } = {};
   if (patch.title !== undefined) update.title = patch.title.trim();
   if (patch.duration_min !== undefined) update.duration_min = patch.duration_min;
   if (patch.limit_min !== undefined) update.limit_min = patch.limit_min;
   if (patch.schedule !== undefined) update.schedule_days = normalizeSchedule(patch.schedule);
+  if (patch.times_per_week !== undefined) update.times_per_week = patch.times_per_week;
   if (patch.is_active !== undefined) update.is_active = patch.is_active;
   if (Object.keys(update).length === 0) {
     throw new DbError('invalid_input', 'Nothing to update');

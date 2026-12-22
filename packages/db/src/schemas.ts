@@ -11,6 +11,7 @@ export const scheduleSchema = z.union([
 
 export const taskTitleSchema = z.string().trim().min(1).max(200);
 export const durationSchema = z.number().int().min(1).max(1440);
+export const timesPerWeekSchema = z.number().int().min(1).max(7);
 export const stepDescriptionSchema = z.string().trim().min(1).max(2000);
 export const noteSchema = z.string().trim().max(4000);
 export const stepStatusSchema = z.enum(['pending', 'done', 'skipped']);

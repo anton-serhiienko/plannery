@@ -24,6 +24,7 @@ const KIND_BY_SQLSTATE: Record<string, DbErrorKind> = {
   '23502': 'invalid_input', // not null
   '23505': 'conflict', // unique
   '23503': 'conflict', // foreign key
+  '23P01': 'conflict', // exclusion constraint (overlapping pauses)
   '42501': 'forbidden', // insufficient privilege / RLS
 };
 

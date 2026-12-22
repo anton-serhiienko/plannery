@@ -54,6 +54,25 @@ describe('computeStreak', () => {
     ).toBe(2);
   });
 
+  it('paused days are neutral, but a day done during a pause counts', () => {
+    expect(
+      computeStreak({
+        doneDates: ['2026-12-06', '2026-12-04', '2026-12-01'],
+        pauses: [{ starts_on: '2026-12-02', ends_on: '2026-12-05' }],
+        scheduleDays: DAILY,
+        today: '2026-12-07',
+      }),
+    ).toBe(3);
+    expect(
+      computeStreak({
+        doneDates: ['2026-12-04'],
+        pauses: [{ starts_on: '2026-12-05', ends_on: null }],
+        scheduleDays: DAILY,
+        today: '2026-12-07',
+      }),
+    ).toBe(1);
+  });
+
   it('is zero with no history', () => {
     expect(computeStreak({ doneDates: [], scheduleDays: DAILY, today: '2026-12-07' })).toBe(0);
   });

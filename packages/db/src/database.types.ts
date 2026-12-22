@@ -59,6 +59,20 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"pauses": {
+                  Row: {
+                    "created_at": string,"ends_on": string | null,"id": string,"starts_on": string,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"ends_on"?: string | null,"id"?: string,"starts_on": string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"ends_on"?: string | null,"id"?: string,"starts_on"?: string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"plan_steps": {
                   Row: {
                     "created_at": string,"description": string,"done_at": string | null,"id": string,"plan_id": string,"position": number,"status": Database["public"]['Enums']["step_status"],"updated_at": string,"user_id": string
@@ -129,14 +143,14 @@ isOneToOne: false
                   ]
                 },"tasks": {
                   Row: {
-                    "created_at": string,"duration_min": number | null,"id": string,"is_active": boolean,"limit_min": number | null,"schedule_days": (number)[],"title": string,"updated_at": string,"user_id": string
+                    "created_at": string,"duration_min": number | null,"id": string,"is_active": boolean,"limit_min": number | null,"schedule_days": (number)[],"times_per_week": number | null,"title": string,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"duration_min"?: number | null,"id"?: string,"is_active"?: boolean,"limit_min"?: number | null,"schedule_days"?: (number)[],"title": string,"updated_at"?: string,"user_id"?: string
+                    "created_at"?: string,"duration_min"?: number | null,"id"?: string,"is_active"?: boolean,"limit_min"?: number | null,"schedule_days"?: (number)[],"times_per_week"?: number | null,"title": string,"updated_at"?: string,"user_id"?: string
                   }
                   Update: {
-                    "created_at"?: string,"duration_min"?: number | null,"id"?: string,"is_active"?: boolean,"limit_min"?: number | null,"schedule_days"?: (number)[],"title"?: string,"updated_at"?: string,"user_id"?: string
+                    "created_at"?: string,"duration_min"?: number | null,"id"?: string,"is_active"?: boolean,"limit_min"?: number | null,"schedule_days"?: (number)[],"times_per_week"?: number | null,"title"?: string,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     
@@ -169,13 +183,19 @@ isOneToOne: false
 "collect_due_pushes":
 { Args: { "p_now"?: string }; Returns: Json
                            },
+"end_pause":
+{ Args: { "p_user_id"?: string }; Returns: Json
+                           },
 "get_day":
 { Args: { "p_date"?: string,"p_user_id"?: string }; Returns: {
-              "date": string,"description": string,"done": boolean,"done_at": string,"duration_min": number,"effort": Database["public"]['Enums']["day_effort"],"entry_id": string,"is_scheduled": boolean,"limit_min": number,"note": string,"plan_starts_on": string,"plan_step_id": string,"schedule_days": (number)[],"skip_reason": Database["public"]['Enums']["skip_reason"],"step_position": number,"steps_done": number,"steps_total": number,"task_id": string,"timer_elapsed_sec": number,"timer_started_at": string,"title": string
+              "date": string,"description": string,"done": boolean,"done_at": string,"duration_min": number,"effort": Database["public"]['Enums']["day_effort"],"entry_id": string,"is_scheduled": boolean,"limit_min": number,"note": string,"plan_starts_on": string,"plan_step_id": string,"schedule_days": (number)[],"skip_reason": Database["public"]['Enums']["skip_reason"],"step_position": number,"steps_done": number,"steps_total": number,"task_id": string,"timer_elapsed_sec": number,"timer_started_at": string,"times_per_week": number,"title": string,"week_done": number
             }[]
                            },
 "get_review":
 { Args: { "p_from"?: string,"p_to"?: string,"p_user_id"?: string }; Returns: Json
+                           },
+"get_week_streak":
+{ Args: { "p_task_id": string,"p_user_id"?: string }; Returns: number
                            },
 "mark_done":
 { Args: { "p_date"?: string,"p_done"?: boolean,"p_effort"?: Database["public"]['Enums']["day_effort"],"p_note"?: string,"p_task_id": string,"p_user_id"?: string }; Returns: {
@@ -207,6 +227,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"set_pause":
+{ Args: { "p_from"?: string,"p_until"?: string,"p_user_id"?: string }; Returns: Json
+                           },
 "set_plan":
 { Args: { "p_goal": string,"p_starts_on"?: string,"p_steps": (string)[],"p_task_id": string,"p_user_id"?: string }; Returns: Json
                            },

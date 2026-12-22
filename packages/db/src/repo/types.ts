@@ -1,5 +1,6 @@
 import type { Database } from '../database.types';
 import type { IsoDate } from '../logic/dates';
+import type { Pause } from '../logic/pause';
 import type { PlanProgress, StepStatus } from '../logic/plan';
 import type { ScheduleInput } from '../logic/schedule';
 
@@ -31,6 +32,8 @@ export interface TaskWithPlan {
   limit_min: number | null;
   schedule_days: number[];
   schedule: ScheduleInput;
+  /** Weekly goal on any of the scheduled days; null = every scheduled day. */
+  times_per_week: number | null;
   is_active: boolean;
   created_at: string;
   updated_at: string;
@@ -66,6 +69,9 @@ export interface DayItem {
   skip_reason: SkipReason | null;
   /** How hard the done day felt. */
   effort: DayEffort | null;
+  times_per_week: number | null;
+  /** Done days in the ISO week of `date`; null without a weekly goal. */
+  week_done: number | null;
 }
 
 export interface SkipDayResult {
@@ -78,7 +84,15 @@ export interface SkipDayResult {
   changed: boolean;
 }
 
-export type ReviewDayStatus = 'done' | 'skipped' | 'missed' | 'open';
+/** not_done: a weekly-goal task on a day without a mark; listed only when it has a note. */
+export type ReviewDayStatus = 'done' | 'skipped' | 'missed' | 'open' | 'not_done';
+
+/** exempt = the goal was not met, but a pause or the task's start took away some of the days. */
+export interface ReviewWeek {
+  week_start: IsoDate;
+  done: number;
+  status: 'met' | 'open' | 'exempt' | 'missed';
+}
 
 /** One day of a task in a review; absent fields are not set. */
 export interface ReviewDay {
@@ -103,12 +117,16 @@ export interface ReviewTask {
   /** Minutes on the timer. */
   spent_min: number;
   days: ReviewDay[];
+  /** Only for tasks with a weekly goal. */
+  times_per_week?: number;
+  weeks?: ReviewWeek[];
 }
 
 export interface Review {
   from: IsoDate;
   to: IsoDate;
   tasks: ReviewTask[];
+  pauses: Pause[];
 }
 
 export interface MarkDoneResult {
@@ -170,13 +188,16 @@ export interface DayHistoryEntry {
 }
 
 export interface TaskProgress {
-  task: Pick<TaskWithPlan, 'id' | 'title' | 'duration_min' | 'limit_min' | 'schedule' | 'is_active'>;
+  task: Pick<TaskWithPlan, 'id' | 'title' | 'duration_min' | 'limit_min' | 'schedule' | 'times_per_week' | 'is_active'>;
   goal: string | null;
   starts_on: IsoDate | null;
   plan: PlanProgress;
   current_step: PlanStep | null;
   today: IsoDate;
-  streak_days: number;
+  /** Null for a task with a weekly goal: see streak_weeks. */
+  streak_days: number | null;
+  /** Consecutive weeks with the goal met; null without a weekly goal. */
+  streak_weeks: number | null;
   done_days_total: number;
   recent: DayHistoryEntry[];
 }
