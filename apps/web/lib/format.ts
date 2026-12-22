@@ -1,5 +1,5 @@
 import type { DayEffort, SkipReason } from '@plannery/db';
-import { addDays, describeSchedule, type IsoDate } from '@plannery/db/logic';
+import { addDays, describeSchedule, type IsoDate, type Pause } from '@plannery/db/logic';
 
 const WEEKDAY_SHORT = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'] as const;
 
@@ -36,7 +36,14 @@ export function relativeDayLabel(date: IsoDate, today: IsoDate): string | null {
   return null;
 }
 
-export function scheduleLabel(days: readonly number[]): string {
+/** "Каждый день", "Пн, Ср", or with a weekly goal "3 раза в неделю (по будням)". */
+export function scheduleLabel(days: readonly number[], timesPerWeek: number | null = null): string {
+  if (timesPerWeek !== null) {
+    const goal = `${timesPerWeek} ${pluralRu(timesPerWeek, 'раз', 'раза', 'раз')} в неделю`;
+    const preset = describeSchedule(days);
+    if (preset === 'daily') return goal;
+    return `${goal} (${preset === 'weekdays' ? 'по будням' : scheduleLabel(days)})`;
+  }
   const schedule = describeSchedule(days);
   if (schedule === 'daily') return 'Каждый день';
   if (schedule === 'weekdays') return 'По будням';
@@ -58,6 +65,14 @@ export function parseStepLines(text: string): string[] {
     .split(/\r?\n/)
     .map((line) => line.replace(/^\s*(?:\d+[.)]|[-*•])\s+/, '').trim())
     .filter((line) => line.length > 0);
+}
+
+/** "23 дек. – 5 янв." or "с 23 дек., без даты окончания" */
+export function pauseLabel(pause: Pause, today: IsoDate): string {
+  const from = formatDayShort(pause.starts_on, today);
+  return pause.ends_on === null
+    ? `с ${from}, без даты окончания`
+    : `${from} – ${formatDayShort(pause.ends_on, today)}`;
 }
 
 export const SKIP_LABELS: Record<SkipReason, string> = { sick: 'Болею', rest: 'Выходной', other: 'Другое' };

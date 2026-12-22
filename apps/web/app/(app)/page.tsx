@@ -3,6 +3,8 @@ import {
   getDay,
   getUserTimezone,
   isIsoDate,
+  isPausedOn,
+  listPauses,
   listTasks,
   todayIn,
 } from '@plannery/db';
@@ -10,7 +12,7 @@ import Link from 'next/link';
 import { DayCard } from '@/components/DayCard';
 import { cardClass } from '@/components/ui';
 import { requireSession } from '@/lib/auth';
-import { formatDayLong, formatDayShort, relativeDayLabel } from '@/lib/format';
+import { formatDayLong, formatDayShort, pauseLabel, relativeDayLabel } from '@/lib/format';
 
 export default async function TodayPage({ searchParams }: { searchParams: Promise<{ date?: string }> }) {
   const { supabase, userId } = await requireSession();
@@ -20,7 +22,12 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const timezone = await getUserTimezone(supabase, userId);
   const today = todayIn(timezone);
   const day = requested ?? today;
-  const [items, tasks] = await Promise.all([getDay(supabase, userId, day), listTasks(supabase, userId)]);
+  const [items, tasks, pauses] = await Promise.all([
+    getDay(supabase, userId, day),
+    listTasks(supabase, userId),
+    listPauses(supabase, userId),
+  ]);
+  const pause = pauses.find((p) => isPausedOn([p], day));
 
   const upcoming = tasks.filter((t) => t.plan?.starts_on && t.plan.starts_on > day);
   const doneCount = items.filter((i) => i.done).length;
@@ -58,6 +65,16 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
         </nav>
       </header>
 
+      {pause ? (
+        <div className={`${cardClass} mb-3 p-6 text-center`}>
+          <p className="font-semibold">Пауза</p>
+          <p className="mt-1 text-sm text-muted">{pauseLabel(pause, today)}</p>
+          <Link href="/settings" className="mt-2 inline-flex min-h-11 items-center text-sm text-accent">
+            Изменить
+          </Link>
+        </div>
+      ) : null}
+
       {items.length > 0 ? (
         <>
           <p className="mb-3 text-sm text-muted">
@@ -75,7 +92,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
             ))}
           </ul>
         </>
-      ) : (
+      ) : pause ? null : (
         <div className={`${cardClass} p-6 text-center`}>
           <p className="text-muted">На этот день задач нет.</p>
           <Link href="/tasks" className="mt-2 inline-block text-sm text-accent">

@@ -91,6 +91,8 @@ export function DayCard({ item, date, readOnly, isToday }: DayCardProps) {
       ? `Шаг ${item.step_position} из ${item.steps_total}`
       : null;
 
+  const week = item.times_per_week !== null ? `${item.week_done ?? 0} из ${item.times_per_week} за неделю` : null;
+
   return (
     <article
       className={`${cardClass} p-4 transition ${optimisticDone ? 'border-accent/40 bg-accent-soft' : ''}`}
@@ -133,7 +135,7 @@ export function DayCard({ item, date, readOnly, isToday }: DayCardProps) {
           <p className={`mt-1 leading-snug wrap-break-word ${optimisticDone || skipReason ? 'text-muted' : ''}`}>
             <LinkText text={item.description} />
           </p>
-          {step ? <p className="mt-1 text-xs text-faint">{step}</p> : null}
+          {step || week ? <p className="mt-1 text-xs text-faint">{[step, week].filter(Boolean).join(' · ')}</p> : null}
           {skipReason ? (
             <div className="mt-1 flex items-center gap-2 text-sm text-muted">
               <span>Пропущено · {SKIP_LABELS[skipReason].toLowerCase()}</span>

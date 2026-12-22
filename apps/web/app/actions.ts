@@ -9,6 +9,7 @@ import {
   deletePushSubscription,
   deleteTask,
   effortSchema,
+  endPause,
   isIsoDate,
   markDone,
   oauthClientStatus,
@@ -16,6 +17,7 @@ import {
   requestTestPush,
   savePushSubscription,
   setNotificationSettings,
+  setPause,
   setPlan,
   setTimezone,
   skipDay,
@@ -25,6 +27,7 @@ import {
   stepStatusSchema,
   stopTimer,
   taskTitleSchema,
+  timesPerWeekSchema,
   updatePlan,
   updateTask,
   type ApprovalStatus,
@@ -272,7 +275,41 @@ export async function setTimezoneAction(timezone: string): Promise<ActionState> 
   return { ok: true };
 }
 
+// ---------------------------------------------------------------- pause
+
+export async function setPauseAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const { supabase, userId } = await requireSession();
+  try {
+    const from = optionalDate(formData.get('from'));
+    const until = optionalDate(formData.get('until'));
+    await setPause(supabase, userId, { ...(from ? { from } : {}), ...(until ? { until } : {}) });
+  } catch (error) {
+    return { error: toUserMessage(error) };
+  }
+  revalidatePath('/', 'layout');
+  return { ok: true };
+}
+
+export async function endPauseAction(): Promise<ActionState> {
+  const { supabase, userId } = await requireSession();
+  try {
+    await endPause(supabase, userId);
+  } catch (error) {
+    return { error: toUserMessage(error) };
+  }
+  revalidatePath('/', 'layout');
+  return { ok: true };
+}
+
 // ---------------------------------------------------------------- tasks
+
+/** "" = no weekly goal. */
+function optionalTimesPerWeek(value: FormDataEntryValue | null): number | null {
+  if (!value) return null;
+  const parsed = timesPerWeekSchema.safeParse(Number(value));
+  if (!parsed.success) throw new DbError('invalid_input', 'Bad times_per_week');
+  return parsed.data;
+}
 
 export async function createTaskAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const { supabase, userId } = await requireSession();
@@ -287,6 +324,7 @@ export async function createTaskAction(_prev: ActionState, formData: FormData): 
       duration_min: optionalDuration(formData.get('duration_min')),
       limit_min: optionalDuration(formData.get('limit_min')),
       schedule: days,
+      times_per_week: optionalTimesPerWeek(formData.get('times_per_week')),
     });
     taskId = task.id;
   } catch (error) {
@@ -313,6 +351,7 @@ export async function updateTaskAction(
       duration_min: optionalDuration(formData.get('duration_min')),
       limit_min: optionalDuration(formData.get('limit_min')),
       schedule: days,
+      times_per_week: optionalTimesPerWeek(formData.get('times_per_week')),
       is_active: formData.get('is_active') === 'on',
     });
   } catch (error) {

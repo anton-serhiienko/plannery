@@ -30,6 +30,10 @@ describe('schedule', () => {
     expect(scheduleLabel([1, 2, 3, 4, 5, 6, 7])).toBe('Каждый день');
     expect(scheduleLabel([1, 2, 3, 4, 5])).toBe('По будням');
     expect(scheduleLabel([5, 1, 3])).toBe('Пн, Ср, Пт');
+    expect(scheduleLabel([1, 2, 3, 4, 5, 6, 7], 3)).toBe('3 раза в неделю');
+    expect(scheduleLabel([1, 2, 3, 4, 5, 6, 7], 1)).toBe('1 раз в неделю');
+    expect(scheduleLabel([1, 2, 3, 4, 5], 2)).toBe('2 раза в неделю (по будням)');
+    expect(scheduleLabel([5, 1, 3], 2)).toBe('2 раза в неделю (Пн, Ср, Пт)');
   });
 
   it('parses weekday checkboxes', () => {

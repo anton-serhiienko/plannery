@@ -45,7 +45,7 @@ export default async function TasksPage() {
               <div className="flex items-baseline justify-between gap-2">
                 <span className="min-w-0 font-semibold wrap-anywhere">{t.title}</span>
                 <span className="shrink-0 text-xs text-muted">
-                  {t.is_active ? scheduleLabel(t.schedule_days) : 'Выключена'}
+                  {t.is_active ? scheduleLabel(t.schedule_days, t.times_per_week) : 'Выключена'}
                   {t.duration_min ? ` · ${t.duration_min} мин` : ''}
                 </span>
               </div>

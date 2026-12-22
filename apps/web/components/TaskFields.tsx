@@ -1,4 +1,4 @@
-import { WEEKDAYS } from '@/lib/format';
+import { pluralRu, WEEKDAYS } from '@/lib/format';
 import { inputClass, labelClass } from './ui';
 
 interface TaskFieldsProps {
@@ -6,6 +6,7 @@ interface TaskFieldsProps {
   durationMin?: number | null;
   limitMin?: number | null;
   scheduleDays?: readonly number[];
+  timesPerWeek?: number | null;
 }
 
 /** Title, duration, daily limit and weekday checkboxes shared by the create and edit forms. */
@@ -14,6 +15,7 @@ export function TaskFields({
   durationMin = null,
   limitMin = null,
   scheduleDays = [1, 2, 3, 4, 5, 6, 7],
+  timesPerWeek = null,
 }: TaskFieldsProps) {
   return (
     <>
@@ -87,6 +89,28 @@ export function TaskFields({
           ))}
         </div>
       </fieldset>
+      <div>
+        <label htmlFor="times_per_week" className={labelClass}>
+          Сколько раз в неделю
+        </label>
+        <select
+          id="times_per_week"
+          name="times_per_week"
+          defaultValue={timesPerWeek ?? ''}
+          aria-describedby="times_per_week_hint"
+          className={`${inputClass} max-w-64`}
+        >
+          <option value="">Каждый выбранный день</option>
+          {[1, 2, 3, 4, 5, 6].map((n) => (
+            <option key={n} value={n}>
+              {n} {pluralRu(n, 'раз', 'раза', 'раз')} в неделю
+            </option>
+          ))}
+        </select>
+        <p id="times_per_week_hint" className="mt-1 text-xs text-faint">
+          С целью на неделю задача видна в выбранные дни, пока цель не выполнена, а серия считается в неделях.
+        </p>
+      </div>
     </>
   );
 }

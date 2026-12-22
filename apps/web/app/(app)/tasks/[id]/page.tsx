@@ -68,7 +68,7 @@ export default async function TaskPage({ params }: Params) {
         </Link>
         <h1 className="text-2xl font-bold wrap-anywhere">{task.title}</h1>
         <p className="text-sm text-muted">
-          {scheduleLabel(task.schedule_days)}
+          {scheduleLabel(task.schedule_days, task.times_per_week)}
           {task.duration_min ? ` · ${task.duration_min} мин` : ''}
           {task.limit_min ? ` · не больше ${formatMinutes(task.limit_min)}` : ''}
           {task.is_active ? '' : ' · выключена'}
@@ -76,8 +76,18 @@ export default async function TaskPage({ params }: Params) {
       </header>
 
       <section className={`${cardClass} grid grid-cols-2 gap-3 p-4`} aria-label="Статистика">
-        <Stat value={`${progress.streak_days}`} label={`${pluralRu(progress.streak_days, 'день', 'дня', 'дней')} подряд`} />
-        <Stat value={`${progress.done_days_total}`} label="дней выполнено" />
+        {progress.streak_weeks !== null ? (
+          <Stat
+            value={`${progress.streak_weeks}`}
+            label={`${pluralRu(progress.streak_weeks, 'неделя', 'недели', 'недель')} подряд`}
+          />
+        ) : (
+          <Stat
+            value={`${progress.streak_days ?? 0}`}
+            label={`${pluralRu(progress.streak_days ?? 0, 'день', 'дня', 'дней')} подряд`}
+          />
+        )}
+        <Stat value={`${progress.done_days_total}`} label={`${pluralRu(progress.done_days_total, 'день', 'дня', 'дней')} выполнено`} />
         {plan ? <ProgressBar done={task.progress.done} total={countable} className="col-span-2" /> : null}
       </section>
 
@@ -189,6 +199,7 @@ export default async function TaskPage({ params }: Params) {
             durationMin={task.duration_min}
             limitMin={task.limit_min}
             scheduleDays={task.schedule_days}
+            timesPerWeek={task.times_per_week}
           />
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" name="is_active" defaultChecked={task.is_active} className="size-4 accent-accent" />

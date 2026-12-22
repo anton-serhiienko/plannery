@@ -1,7 +1,8 @@
-import { countPushSubscriptions, getNotificationSettings } from '@plannery/db';
+import { countPushSubscriptions, getNotificationSettings, getPause, todayIn } from '@plannery/db';
 import type { Metadata } from 'next';
 import { saveNotificationSettingsAction, signOutAction } from '@/app/actions';
 import { ActionForm } from '@/components/ActionForm';
+import { PauseSettings } from '@/components/PauseSettings';
 import { PushSettings } from '@/components/PushSettings';
 import { SubmitButton } from '@/components/SubmitButton';
 import { TimezoneSetting } from '@/components/TimezoneSetting';
@@ -12,9 +13,11 @@ export const metadata: Metadata = { title: 'Настройки' };
 
 export default async function SettingsPage() {
   const { supabase, userId, profile } = await requireSession();
-  const [settings, devices] = await Promise.all([
+  const today = todayIn(profile.timezone);
+  const [settings, devices, pause] = await Promise.all([
     getNotificationSettings(supabase, userId),
     countPushSubscriptions(supabase, userId),
+    getPause(supabase, userId, today),
   ]);
 
   return (
@@ -68,6 +71,13 @@ export default async function SettingsPage() {
           </div>
           <SubmitButton>Сохранить</SubmitButton>
         </ActionForm>
+      </section>
+
+      <section aria-labelledby="pause-heading" className={`${cardClass} mt-4 p-4`}>
+        <h2 id="pause-heading" className="mb-1 font-semibold">
+          Пауза
+        </h2>
+        <PauseSettings pause={pause} today={today} />
       </section>
 
       <section aria-labelledby="tz-heading" className={`${cardClass} mt-4 p-4`}>
