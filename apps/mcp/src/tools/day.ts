@@ -1,5 +1,17 @@
 import type { McpServer } from '@modelcontextprotocol/server';
-import { getDay, getProgress, getUserTimezone, listTasks, markDone, noteSchema, todayIn } from '@plannery/db';
+import {
+  effortSchema,
+  getDay,
+  getProgress,
+  getReview,
+  getUserTimezone,
+  listTasks,
+  markDone,
+  noteSchema,
+  skipDay,
+  skipReasonSchema,
+  todayIn,
+} from '@plannery/db';
 import { z } from 'zod';
 import {
   jsonResult,
@@ -55,6 +67,8 @@ export function registerDayTools(server: McpServer, deps: ToolDeps): void {
             description: i.description,
             step: i.step_position === null ? null : `${i.step_position} of ${i.steps_total}`,
             done: i.done,
+            ...(i.skip_reason ? { skip_reason: i.skip_reason } : {}),
+            ...(i.effort ? { effort: i.effort } : {}),
             note: i.note,
           })),
           ...(upcoming.length > 0 ? { upcoming } : {}),
@@ -69,17 +83,20 @@ export function registerDayTools(server: McpServer, deps: ToolDeps): void {
       description:
         'Mark a task as done for today (or a past date), optionally with a note. This completes the ' +
         'current plan step, so the next step becomes the description of the next day. Calling it again ' +
-        'for the same day only updates the note. Back-filling a past day does not use up a step if a later ' +
+        'for the same day only updates the note and the effort. Back-filling a past day does not use up a step if a later ' +
         'day is already done. Pass done: false to undo (the step returns to pending). Future dates are rejected.',
       inputSchema: z.object({
         task: taskRefSchema,
         date: optionalDateSchema,
         done: z.boolean().default(true).describe('false = undo a previous mark.'),
         note: noteSchema.optional().describe('Short note about how it went; omit to keep the existing note.'),
+        effort: effortSchema
+          .optional()
+          .describe('How hard it felt, only if the user said so; omit to keep the existing value.'),
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
-    ({ task, date, done, note }) =>
+    ({ task, date, done, note, effort }) =>
       safely(async () => {
         const taskId = await resolveTaskId(deps, task);
         const result = await markDone(deps.client, deps.userId, {
@@ -87,6 +104,7 @@ export function registerDayTools(server: McpServer, deps: ToolDeps): void {
           done,
           ...(date !== undefined ? { date } : {}),
           ...(note !== undefined ? { note } : {}),
+          ...(effort !== undefined ? { effort } : {}),
         });
         return jsonResult({
           date: result.date,
@@ -94,6 +112,7 @@ export function registerDayTools(server: McpServer, deps: ToolDeps): void {
           changed: result.changed,
           description: result.description,
           note: result.note,
+          effort: result.effort,
           completed_step: result.step_consumed ? result.step_position : null,
           reopened_step: result.step_reverted ? result.step_position : null,
           next_step: result.next_step_position
@@ -101,6 +120,73 @@ export function registerDayTools(server: McpServer, deps: ToolDeps): void {
             : null,
         });
       }),
+  );
+
+  server.registerTool(
+    'skip_day',
+    {
+      title: 'Skip a day',
+      description:
+        'Skip a task for today (or a past date) on purpose: the user is sick, resting, or busy. The plan ' +
+        'does not move, the streak is kept (the day neither breaks nor extends it) and reminders ignore the ' +
+        'task that day. Skipping a past missed day repairs the streak, so do it only when the user asks. ' +
+        'Pass skip: false to take a skip back. This skips a DAY; to pass over a plan step use ' +
+        'update_plan_steps with status "skipped". A day that is already done cannot be skipped, and marking ' +
+        'a skipped day done removes the skip. Future dates are rejected.',
+      inputSchema: z.object({
+        task: taskRefSchema,
+        date: optionalDateSchema,
+        skip: z.boolean().default(true).describe('false = take the skip back.'),
+        reason: skipReasonSchema.default('other'),
+        note: noteSchema.optional().describe('Details in the user\'s words; omit to keep the existing note.'),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    ({ task, date, skip, reason, note }) =>
+      safely(async () => {
+        const taskId = await resolveTaskId(deps, task);
+        const result = await skipDay(deps.client, deps.userId, {
+          taskId,
+          reason: skip ? reason : null,
+          ...(date !== undefined ? { date } : {}),
+          ...(note !== undefined ? { note } : {}),
+        });
+        return jsonResult({
+          date: result.date,
+          skipped: result.skip_reason !== null,
+          skip_reason: result.skip_reason,
+          changed: result.changed,
+          note: result.note,
+        });
+      }),
+  );
+
+  server.registerTool(
+    'get_review',
+    {
+      title: 'Review a period',
+      description:
+        'What happened between two dates (default: the last 7 days, today included; at most 92 days) for ALL ' +
+        'tasks at once: per task the number of done, skipped and missed days, effort counts, minutes on the ' +
+        'timer, and every day with its status, step description, effort and note. "open" = today, not done ' +
+        'yet. Use it for "review my week" and before suggesting plan changes: many hard or missed days ' +
+        'suggest smaller steps, many easy ones a faster pace. The current schedule is applied to past days, ' +
+        'so after a recent schedule change "missed" may be inaccurate for earlier days.',
+      inputSchema: z.object({
+        from: optionalDateSchema.describe('First local date YYYY-MM-DD. Omit for 6 days before "to".'),
+        to: optionalDateSchema.describe('Last local date YYYY-MM-DD. Omit for today; later dates count as today.'),
+      }),
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    ({ from, to }) =>
+      safely(async () =>
+        jsonResult(
+          await getReview(deps.client, deps.userId, {
+            ...(from !== undefined ? { from } : {}),
+            ...(to !== undefined ? { to } : {}),
+          }),
+        ),
+      ),
   );
 
   server.registerTool(

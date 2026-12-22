@@ -61,15 +61,17 @@ describe('MCP tools', () => {
     }
   });
 
-  it('exposes the nine tools with annotations', async () => {
+  it('exposes the eleven tools with annotations', async () => {
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
       'create_task',
       'get_progress',
+      'get_review',
       'get_today',
       'list_tasks',
       'mark_done',
       'set_plan',
+      'skip_day',
       'update_plan',
       'update_plan_steps',
       'update_task',
@@ -212,6 +214,29 @@ describe('MCP tools', () => {
     const now = await call('get_today');
     expect(now.json.tasks).toContainEqual(expect.objectContaining({ title: 'Гитара', description: 'Аккорды' }));
     expect(now.json.upcoming).toBeUndefined();
+  });
+
+  it('skips a day, takes it back, records effort and reviews the week', async () => {
+    const id = await createBackdatedTask(admin, user.id, { title: 'Йога' });
+    const skipped = await call('skip_day', { task: 'Йога', reason: 'sick', note: 'температура' });
+    expect(skipped.json).toMatchObject({ skipped: true, skip_reason: 'sick', note: 'температура', changed: true });
+    const day = await call('get_today');
+    expect(day.json.tasks).toContainEqual(expect.objectContaining({ title: 'Йога', done: false, skip_reason: 'sick' }));
+
+    expect((await call('skip_day', { task: 'Йога', skip: false })).json).toMatchObject({ skipped: false });
+    expect((await call('mark_done', { task: 'Йога', effort: 'hard' })).json).toMatchObject({ done: true, effort: 'hard' });
+    const tooLate = await call('skip_day', { task: 'Йога' });
+    expect(tooLate.isError).toBe(true);
+    expect(tooLate.text).toMatch(/un-mark it before skipping/);
+
+    const review = await call('get_review');
+    const task = review.json.tasks.find((t: { task_id: string }) => t.task_id === id);
+    expect(task).toMatchObject({ done: 1, skipped: 0, missed: 6, open: 0, effort: { easy: 0, normal: 0, hard: 1 } });
+    expect(task.days).toHaveLength(7);
+
+    const bad = await call('get_review', { from: '2020-01-01' });
+    expect(bad.isError).toBe(true);
+    expect(bad.text).toMatch(/at most 92 days/);
   });
 
   it('rejects a malformed start date', async () => {
